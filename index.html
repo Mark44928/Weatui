@@ -16,28 +16,69 @@
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <style>
 :root{color-scheme:dark;--bg:#0E1B2E;--panel:#122A46;--line:#2F5A86;--text:#E3EFF9;--muted:#8FAFCF;--accent:#7DBBFF;--gold:#F2D14E}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(80% 55% at 50% 0,#1B4066,var(--bg));color:var(--text);font:16px/1.55 ui-sans-serif,system-ui,sans-serif}
-main{max-width:900px;margin:auto;padding:42px 20px 64px}a{color:var(--gold)}.back{font-size:.75rem;letter-spacing:.1em;text-transform:uppercase;text-decoration:none;color:var(--muted)}
-.logo{display:block;width:min(760px,100%);height:auto;margin:18px 0 10px}.k{color:var(--accent);font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;margin:28px 0 8px}h1{font-size:clamp(3rem,10vw,6.4rem);line-height:.9;letter-spacing:-.065em;margin:0}.lede{font-size:1.18rem;color:var(--muted);max-width:62ch}
-.buttons{display:flex;flex-wrap:wrap;gap:10px;margin:24px 0}.btn{padding:10px 15px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);text-decoration:none;font-weight:700}.btn.primary{border-color:var(--accent);color:var(--accent);background:#0B1B2C}.btn:hover{text-decoration:none;transform:translateY(-1px)}
-pre{background:#091422;border:1px solid var(--line);border-radius:11px;padding:14px;overflow:auto}img.shot{display:block;width:100%;border:1px solid var(--line);border-radius:14px;margin:10px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;padding:0;list-style:none}.grid li{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px;color:var(--muted)}.grid b{display:block;color:var(--accent)}
-footer{display:flex;justify-content:space-between;gap:18px;margin-top:34px;padding-top:15px;border-top:1px solid var(--line);color:var(--muted);font-size:.8rem}
-@media(max-width:700px){footer{flex-direction:column}}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(90% 60% at 15% 0,#1B4066,var(--bg) 60%);color:var(--text);font:16px/1.55 ui-monospace,"Cascadia Code","JetBrains Mono",monospace}
+a{color:var(--gold);text-decoration:none}a:hover{text-decoration:underline;text-underline-offset:3px}
+.wrap{max-width:1080px;margin:auto;padding:0 20px}
+.back{display:inline-block;margin-top:26px;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+
+/* weather-card hero: split */
+.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:clamp(1.5rem,4vw,3rem);align-items:center;padding:clamp(2rem,5vw,3.5rem) 0 2rem}
+.k{color:var(--accent);font-size:.72rem;letter-spacing:.18em;text-transform:uppercase;margin:0 0 10px}
+h1{font-size:clamp(2.6rem,8vw,4.4rem);line-height:.92;letter-spacing:-.04em;margin:0;font-weight:700}
+.lede{font-size:1.1rem;color:var(--muted);max-width:48ch;margin:1rem 0 1.6rem}
+.buttons{display:flex;flex-wrap:wrap;gap:10px}.btn{padding:10px 15px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);font-weight:700;transition:transform .15s,border-color .15s}.btn:hover{transform:translateY(-2px);border-color:var(--accent);text-decoration:none}.btn.primary{border-color:var(--accent);color:#06202a;background:var(--accent)}
+
+/* weather card visual */
+.wcard{background:linear-gradient(160deg,#164a7a,#0e2a4a);border:1px solid var(--line);border-radius:18px;padding:1.4rem;box-shadow:0 30px 60px -30px #000}
+.wcard .city{color:var(--muted);font-size:.8rem;letter-spacing:.1em;text-transform:uppercase}
+.wcard .temp{font-size:3.4rem;font-weight:700;letter-spacing:-.05em;line-height:1}
+.wcard .cond{color:var(--accent)}
+.wcard .row{display:flex;justify-content:space-between;gap:1rem;margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line);font-size:.82rem;color:var(--muted)}
+.wcard .row b{color:var(--text)}
+
+pre{background:#091422;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:14px;overflow:auto;font-size:.84rem;margin:1.6rem 0}
+.shot{width:100%;border:1px solid var(--line);border-radius:14px;margin:1.5rem 0 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:1.8rem 0}
+.grid li{background:var(--panel);padding:14px 16px;color:var(--muted);list-style:none;font-size:.9rem}
+.grid b{display:block;color:var(--accent);margin-bottom:2px}
+footer{display:flex;justify-content:space-between;gap:18px;margin:2.5rem 0 3rem;padding-top:15px;border-top:1px solid var(--line);color:var(--muted);font-size:.8rem}
+@media(max-width:760px){.hero{grid-template-columns:1fr}.wcard{order:-1}footer{flex-direction:column}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
-<main>
+<main class="wrap">
 <a class="back" href="https://mark44928.github.io/Mark44928/">← Back to family hub</a>
-<img class="logo" src="assets/logo.svg" alt="Weatui logo">
-<p class="k">Weather · Python + Textual</p>
-<h1>Weather for the terminal.</h1>
-<p class="lede">Saved cities, current conditions, air quality, a 12-hour trend and seven-day detail. Powered by Open-Meteo; no API key.</p>
-<p><img src="docs/screenshot-weather.png" alt="Weatui weather screen"></p>
-<div class="buttons"><a class="btn primary" href="https://github.com/Mark44928/Weatui">Install &amp; source</a><a class="btn" href="#install">Install</a><a class="btn" href="https://github.com/Mark44928/Weatui/releases">Releases</a></div>
+
+<header class="hero">
+  <div>
+    <p class="k">Weather · Python + Textual</p>
+    <h1>Weather for the terminal.</h1>
+    <p class="lede">Saved cities, current conditions, air quality, a 12-hour trend and seven-day detail. Powered by Open-Meteo; no API key.</p>
+    <div class="buttons"><a class="btn primary" href="https://github.com/Mark44928/Weatui">Install &amp; source</a><a class="btn" href="#install">Install</a></div>
+  </div>
+  <div class="wcard" aria-hidden="true">
+    <div class="city">Manila · PH</div>
+    <div class="temp">31°</div>
+    <div class="cond">partly cloudy</div>
+    <div class="row"><span>feels <b>34°</b></span><span>humidity <b>74%</b></span><span>wind <b>12 km/h</b></span></div>
+    <div class="row"><span>AQI <b>42 · good</b></span><span>UV <b>6</b></span></div>
+  </div>
+</header>
+
 <pre id="install">pipx install git+https://github.com/Mark44928/Weatui.git
 weatui</pre>
+
 <img class="shot" src="docs/app.png" alt="Weatui showing Manila conditions with air quality, a 12-hour trend and the next seven days">
+
 <section class="k">What's inside</section>
-<ul class="grid"><li><b>Saved cities</b>reorder without editing JSON</li><li><b>Seven days</b>with rain, UV and sun times</li><li><b>Air quality</b>AQI, PM2.5 and PM10</li><li><b>City picker</b>choose the right match</li><li><b>All cities</b>side-by-side compare</li><li><b>12h trend</b>temperature sparkline</li><li><b>No account</b>Open-Meteo, no API key</li></ul>
-<p style="color:var(--muted);font-size:.8rem">Weather and geocoding data © <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0). Weatui is not affiliated with Open-Meteo.</p>
-<footer><span>Weatui · MIT</span><span><a href="https://github.com/Mark44928/Weatui">GitHub</a> · <a href="https://mark44928.github.io/Mark44928/">Family hub</a></span></footer>
+<ul class="grid">
+  <li><b>Saved cities</b>reorder without editing JSON</li>
+  <li><b>Seven days</b>with rain, UV and sun times</li>
+  <li><b>Air quality</b>AQI, PM2.5 and PM10</li>
+  <li><b>City picker</b>choose the right match</li>
+  <li><b>All cities</b>side-by-side compare</li>
+  <li><b>12h trend</b>temperature sparkline</li>
+</ul>
+
+<footer><span>Weatui · MIT · data © Open-Meteo (CC BY 4.0)</span><span><a href="https://github.com/Mark44928/Weatui">GitHub</a> · <a href="https://mark44928.github.io/Mark44928/">Family hub</a></span></footer>
 </main>
 </html>
