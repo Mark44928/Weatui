@@ -16,20 +16,20 @@
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <style>
 :root{color-scheme:dark;--bg:#0E1B2E;--panel:#122A46;--line:#2F5A86;--text:#E3EFF9;--muted:#8FAFCF;--accent:#7DBBFF;--gold:#F2D14E}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(90% 60% at 15% 0,#1B4066,var(--bg) 60%);color:var(--text);font:16px/1.55 ui-monospace,"Cascadia Code","JetBrains Mono",monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 ui-monospace,"Cascadia Code","JetBrains Mono",monospace}
 a{color:var(--gold);text-decoration:none}a:hover{text-decoration:underline;text-underline-offset:3px}
 .wrap{max-width:1080px;margin:auto;padding:0 20px}
 .back{display:inline-block;margin-top:26px;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 
 /* weather-card hero: split */
-.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:clamp(1.5rem,4vw,3rem);align-items:center;padding:clamp(2rem,5vw,3.5rem) 0 2rem}
+.hero{display:grid;grid-template-columns:1fr;gap:clamp(1.5rem,4vw,3rem);align-items:center;padding:clamp(2rem,5vw,3.5rem) 0 2rem}
 .k{color:var(--accent);font-size:.72rem;letter-spacing:.18em;text-transform:uppercase;margin:0 0 10px}
 h1{font-size:clamp(2.6rem,8vw,4.4rem);line-height:.92;letter-spacing:-.04em;margin:0;font-weight:700}
 .lede{font-size:1.1rem;color:var(--muted);max-width:48ch;margin:1rem 0 1.6rem}
 .buttons{display:flex;flex-wrap:wrap;gap:10px}.btn{padding:10px 15px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);font-weight:700;transition:transform .15s,border-color .15s}.btn:hover{transform:translateY(-2px);border-color:var(--accent);text-decoration:none}.btn.primary{border-color:var(--accent);color:#06202a;background:var(--accent)}
 
 /* weather card visual */
-.wcard{background:linear-gradient(160deg,#164a7a,#0e2a4a);border:1px solid var(--line);border-radius:18px;padding:1.4rem;box-shadow:0 30px 60px -30px #000}
+.wcard{background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:1.4rem;box-shadow:0 30px 60px -30px #000}
 .wcard .city{color:var(--muted);font-size:.8rem;letter-spacing:.1em;text-transform:uppercase}
 .wcard .temp{font-size:3.4rem;font-weight:700;letter-spacing:-.05em;line-height:1}
 .wcard .cond{color:var(--accent)}
@@ -42,19 +42,7 @@ pre{background:#091422;border:1px solid var(--line);border-left:3px solid var(--
 .grid li{background:var(--panel);padding:14px 16px;color:var(--muted);list-style:none;font-size:.9rem}
 .grid b{display:block;color:var(--accent);margin-bottom:2px}
 footer{display:flex;justify-content:space-between;gap:18px;margin:2.5rem 0 3rem;padding-top:15px;border-top:1px solid var(--line);color:var(--muted);font-size:.8rem}
-@media(max-width:760px){.hero{grid-template-columns:1fr}.wcard{order:-1}footer{flex-direction:column}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
-  body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:9999;opacity:.035;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");}
-  :focus-visible{outline:2px solid var(--a,#7BD88F);outline-offset:2px}
-</style>
-<main class="wrap">
-<a class="back" href="https://mark44928.github.io/Mark44928/">← Back to family hub</a>
-
-<header class="hero">
-  <div>
-    <p class="k">Weather · Python + Textual</p>
-    <h1>Weather for the terminal.</h1>
-    <p class="lede">Saved cities, current conditions, air quality, a 12-hour trend and seven-day detail. Powered by Open-Meteo; no API key.</p>
+@media(max-width:760px){.hero{grid-template-columns:1fr; no API key.</p>
     <div class="buttons"><a class="btn primary" href="https://github.com/Mark44928/Weatui">Install &amp; source</a><a class="btn" href="#install">Install</a></div>
   </div>
   <div class="wcard" aria-hidden="true">
