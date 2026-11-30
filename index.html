@@ -44,6 +44,8 @@ pre{background:#091422;border:1px solid var(--line);border-left:3px solid var(--
 footer{display:flex;justify-content:space-between;gap:18px;margin:2.5rem 0 3rem;padding-top:15px;border-top:1px solid var(--line);color:var(--muted);font-size:.8rem}
 @media(max-width:760px){.hero{grid-template-columns:1fr}.wcard{order:-1}footer{flex-direction:column}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+  body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:9999;opacity:.035;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");}
+  :focus-visible{outline:2px solid var(--a,#7BD88F);outline-offset:2px}
 </style>
 <main class="wrap">
 <a class="back" href="https://mark44928.github.io/Mark44928/">← Back to family hub</a>
