@@ -4,8 +4,6 @@
 
 Built with Python + Textual. Works on Termux and Linux.
 
-<p align="center"><img src="assets/logo.svg" width="760" alt="Weatui logo"></p>
-
 <p align="center"><img src="docs/screenshot-weather.png" width="720" alt="Weatui weather screen"></p>
 
 [![CI](https://github.com/Mark44928/Weatui/actions/workflows/ci.yml/badge.svg)](https://github.com/Mark44928/Weatui/actions/workflows/ci.yml)
