@@ -13,6 +13,7 @@ GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
 USER_AGENT = "weatui/1.0 (Open-Meteo; terminal weather)"
+MAX_RESPONSE_BYTES = 2_000_000
 
 
 class WeatherError(RuntimeError):
@@ -84,7 +85,7 @@ def _request_json(url: str, timeout: float = 12.0) -> dict:
     request = Request(url, headers={"User-Agent": USER_AGENT})
     try:
         with urlopen(request, timeout=timeout) as response:
-            raw = response.read(2_000_000)
+            raw = response.read(MAX_RESPONSE_BYTES)
     except (OSError, ValueError, HTTPException) as exc:
         raise WeatherError(f"could not reach Open-Meteo: {exc}") from exc
     try:
