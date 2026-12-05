@@ -1,5 +1,9 @@
 # Weatui
 
+[![CI](https://github.com/Mark44928/Weatui/actions/workflows/ci.yml/badge.svg)](https://github.com/Mark44928/Weatui/actions/workflows/ci.yml)
+[![Pages](https://github.com/Mark44928/Weatui/actions/workflows/pages.yml/badge.svg)](https://github.com/Mark44928/Weatui/actions/workflows/pages.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 **Friendly terminal weather TUI powered by Open-Meteo — saved cities, current conditions, 7-day + hourly forecast. No API key.**
 
 Built with Python + Textual. Works on Termux and Linux.
