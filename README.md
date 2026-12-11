@@ -16,6 +16,12 @@ Built with Python + Textual. Works on Termux and Linux.
 ![Textual](https://img.shields.io/badge/Textual-1.0%2B-5e5ce6)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
+<!-- screenshots -->
+
+## Screenshots
+
+![Weatui docs (live site)](docs/screenshot-web.png)
+
 ## Quick start
 
 ```bash
