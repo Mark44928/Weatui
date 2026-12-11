@@ -5,7 +5,7 @@ description = "A friendly terminal weather TUI powered by Open-Meteo"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["textual>=1.0"]
-license = {text = "MIT"}
+license = "MIT"
 authors = [{name = "Mark44928"}]
 keywords = ["weather", "open-meteo", "terminal", "textual", "tui"]
 classifiers = [
