@@ -20,8 +20,6 @@ Built with Python + Textual. Works on Termux and Linux.
 
 ## Screenshots
 
-![Weatui docs (live site)](docs/screenshot-web.png)
-
 ## Quick start
 
 ```bash
