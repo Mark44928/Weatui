@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from textual.widgets import DataTable, ListView
+from textual.widgets import DataTable, ListView, Static
 
 import weatui.app as app_module
-from weatui.app import CityPickerScreen, CompareScreen, WeatuiApp
+from weatui.app import CityPickerScreen, CompareScreen, HelpScreen, WeatuiApp
 from weatui.store import Store
-from weatui.weather import Air, City, Forecast
+from weatui.weather import Air, City, Forecast, Hour, WeatherError
 
 
 def fake_air(city: City) -> Air:
@@ -15,6 +15,10 @@ def fake_air(city: City) -> Air:
 
 
 def fake_forecast(city: City, days: int = 7) -> Forecast:
+    hours = tuple(
+        Hour(f"2026-01-01T{hour:02d}:00", 20.0 + hour, 10 * (hour % 3), 2)
+        for hour in range(24)
+    )
     return Forecast(
         current_time="2026-01-01T12:00",
         temperature_c=30,
@@ -26,9 +30,13 @@ def fake_forecast(city: City, days: int = 7) -> Forecast:
         wind_kmh=12,
         wind_direction=180,
         uv=6,
-        hours=(),
+        hours=hours,
         days=(),
     )
+
+
+def failing_forecast(city: City, days: int = 7) -> Forecast:
+    raise WeatherError("could not reach Open-Meteo: simulated offline")
 
 
 async def test_app_boots_without_cities(tmp_path: Path) -> None:
@@ -39,7 +47,7 @@ async def test_app_boots_without_cities(tmp_path: Path) -> None:
         assert "No cities yet" in str(app.query_one("#statusbar").render())
 
 
-async def test_adding_two_cities_does_not_duplicate_ids(tmp_path: Path, monkeypatch) -> None:
+async def test_adding_two_cities_rebuilds_list_without_id_collisions(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(app_module, "fetch_forecast", fake_forecast)
     monkeypatch.setattr(app_module, "fetch_air_quality", fake_air)
     app = WeatuiApp(store=Store(tmp_path / "config.json"))
@@ -50,6 +58,18 @@ async def test_adding_two_cities_does_not_duplicate_ids(tmp_path: Path, monkeypa
         await pilot.pause(0.1)
         assert [city.name for city in app.store.config.cities] == ["Manila", "Tokyo"]
         assert app.store.config.selected == 1
+        # Re-rendering must not crash or leak widget ids (old design used a
+        # monotonic serial that grew unbounded). ListView.clear() removes
+        # children asynchronously, so let the event loop settle between
+        # renders — the same way real key events arrive.
+        app._render_cities()
+        await pilot.pause(0.1)
+        app._render_cities()
+        await pilot.pause(0.1)
+        items = app.query_one("#cities", ListView).children
+        assert len(items) == 2
+        assert all(item.id is None for item in items)
+        assert not hasattr(app, "_city_serial")
 
 
 async def test_city_picker_returns_selected_match(tmp_path: Path) -> None:
@@ -100,3 +120,192 @@ async def test_brackets_reorder_cities(tmp_path: Path, monkeypatch) -> None:
         await pilot.pause()
         assert [city.name for city in store.config.cities] == ["Tokyo", "Manila"]
         assert store.config.selected == 0
+
+
+async def test_hourly_toggle_shows_and_hides_full_table(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app_module, "fetch_forecast", fake_forecast)
+    monkeypatch.setattr(app_module, "fetch_air_quality", fake_air)
+    app = WeatuiApp(store=Store(tmp_path / "config.json"))
+    async with app.run_test(size=(100, 40)) as pilot:
+        app._add_city(City("Manila", "Metro Manila", "Philippines", 14.5995, 120.9842))
+        await pilot.pause(0.1)
+        table = app.query_one("#hourly-table", DataTable)
+        assert table.styles.display == "none"
+        await pilot.press("h")
+        await pilot.pause()
+        assert table.styles.display == "block"
+        assert table.row_count == 24
+        assert "NEXT 24 HOURS" in str(app.query_one("#hours-label").render())
+        await pilot.press("h")
+        await pilot.pause()
+        assert table.styles.display == "none"
+
+
+async def test_help_screen_opens_and_closes(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app_module, "fetch_forecast", fake_forecast)
+    monkeypatch.setattr(app_module, "fetch_air_quality", fake_air)
+    app = WeatuiApp(store=Store(tmp_path / "config.json"))
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause()
+        await pilot.press("?")
+        await pilot.pause()
+        assert isinstance(app.screen, HelpScreen)
+        help_text = str(app.screen.query_one("#help-keys").render())
+        assert "Hourly" in help_text
+        assert "All cities" in help_text
+        await pilot.press("escape")
+        await pilot.pause()
+        assert not isinstance(app.screen, HelpScreen)
+
+
+async def test_error_state_when_fetch_fails(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app_module, "fetch_forecast", failing_forecast)
+    app = WeatuiApp(store=Store(tmp_path / "config.json"))
+    async with app.run_test(size=(100, 30)) as pilot:
+        app._add_city(City("Manila", "Metro Manila", "Philippines", 14.5995, 120.9842))
+        await pilot.pause(0.3)
+        text = str(app.query_one("#current", Static).render())
+        assert "could not load the forecast" in text
+        assert "press r to retry" in text
+
+
+async def test_stale_banner_when_refresh_fails_after_success(tmp_path: Path, monkeypatch) -> None:
+    calls = {"n": 0}
+
+    def flaky_forecast(city: City, days: int = 7) -> Forecast:
+        calls["n"] += 1
+        if calls["n"] > 1:
+            raise WeatherError("simulated offline")
+        return fake_forecast(city)
+
+    monkeypatch.setattr(app_module, "fetch_forecast", flaky_forecast)
+    monkeypatch.setattr(app_module, "fetch_air_quality", fake_air)
+    app = WeatuiApp(store=Store(tmp_path / "config.json"))
+    async with app.run_test(size=(100, 30)) as pilot:
+        app._add_city(City("Manila", "Metro Manila", "Philippines", 14.5995, 120.9842))
+        await pilot.pause(0.3)
+        assert (14.5995, 120.9842) in app.forecasts
+        app.action_refresh()
+        await pilot.pause(0.3)
+        text = str(app.query_one("#current", Static).render())
+        assert "cached data" in text
+
+
+async def test_busy_indicator_toggles(tmp_path: Path) -> None:
+    app = WeatuiApp(store=Store(tmp_path / "config.json"))
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause()
+        busy = app.query_one("#busy", Static)
+        assert busy.styles.display == "none"
+        app._set_busy(True)
+        assert busy.styles.display == "block"
+        assert "refreshing" in str(busy.render())
+        app._set_busy(False)
+        assert busy.styles.display == "none"
+
+
+async def test_air_panel_renders_aqi(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app_module, "fetch_forecast", fake_forecast)
+    monkeypatch.setattr(app_module, "fetch_air_quality", fake_air)
+    app = WeatuiApp(store=Store(tmp_path / "config.json"))
+    async with app.run_test(size=(100, 30)) as pilot:
+        app._add_city(City("Manila", "Metro Manila", "Philippines", 14.5995, 120.9842))
+        await pilot.pause(0.2)
+        text = str(app.query_one("#air", Static).render())
+        assert "AQI 34" in text
+        assert "fair" in text
+        assert "PM2.5" in text
+
+
+async def test_superseded_refresh_worker_does_not_store_state(tmp_path: Path) -> None:
+    # B1: a cancelled refresh worker's thread keeps running in Textual, so its
+    # callbacks must be dropped once a newer refresh generation has started.
+    app = WeatuiApp(store=Store(tmp_path / "config.json"))
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause()
+        city = City("Manila", "Metro Manila", "Philippines", 14.5995, 120.9842)
+        app.store.add_city(city)
+        app._render_cities()
+        await pilot.pause()
+        key = (city.latitude, city.longitude)
+        # Simulate "one refresh has been started" (generation 1 is current).
+        app._refresh_gen = 1
+        # A superseded worker (gen 0) must not be able to record an error or
+        # overwrite the cached forecast.
+        app._record_error(city, "stale failure", gen=0)
+        assert key not in app._errors
+        app._store_forecast(city, fake_forecast(city), gen=0)
+        assert key not in app.forecasts
+        # The current generation's worker stores normally.
+        app._store_forecast(city, fake_forecast(city), gen=1)
+        assert key in app.forecasts
+        assert key not in app._errors
+
+
+async def test_removed_city_not_resurrected_by_refresh(tmp_path: Path) -> None:
+    # B2: a refresh worker holds a stale city snapshot; storing results for a
+    # city that was removed mid-refresh must be rejected (no orphaned cache).
+    app = WeatuiApp(store=Store(tmp_path / "config.json"))
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause()
+        city = City("Manila", "Metro Manila", "Philippines", 14.5995, 120.9842)
+        app.store.add_city(city)
+        app._render_cities()
+        await pilot.pause()
+        key = (city.latitude, city.longitude)
+        app._refresh_gen = 1
+        # While present, the current generation stores fine.
+        app._store_forecast(city, fake_forecast(city), gen=1)
+        assert key in app.forecasts
+        # Remove the city exactly as _remove_confirmed does.
+        app.store.remove_city(0)
+        app.forecasts.pop(key, None)
+        app.air.pop(key, None)
+        app._errors.pop(key, None)
+        app._fetched_at.pop(key, None)
+        # A still-running worker (current gen) tries to store the removed city;
+        # the membership guard must reject forecast, air, and error alike.
+        app._store_forecast(city, fake_forecast(city), gen=1)
+        app._store_air(city, fake_air(city), gen=1)
+        app._record_error(city, "late failure", gen=1)
+        assert key not in app.forecasts
+        assert key not in app.air
+        assert key not in app._errors
+
+
+async def test_stale_geocode_result_does_not_open_picker(tmp_path: Path) -> None:
+    # B3: a superseded geocode search's thread keeps running; its results must
+    # not open a city picker once a newer search has started.
+    app = WeatuiApp(store=Store(tmp_path / "config.json"))
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause()
+        cities = [City("Tokyo", "", "Japan", 35.6762, 139.6503)]
+        # A newer search is in flight, so generation 1 is current.
+        app._geocode_gen = 1
+        # The superseded search (gen 0) returns; it must NOT open a picker.
+        app._pick_city(cities, gen=0)
+        await pilot.pause()
+        assert not isinstance(app.screen, CityPickerScreen)
+        # The current search (gen 1) returns; it opens the picker.
+        app._pick_city(cities, gen=1)
+        await pilot.pause()
+        assert isinstance(app.screen, CityPickerScreen)
+
+
+async def test_resize_marks_base_screen_narrow_with_modal_open(tmp_path: Path) -> None:
+    # B4: resizing while a modal is open must still update the base screen's
+    # narrow class (previously only the top screen was updated, going stale).
+    app = WeatuiApp(store=Store(tmp_path / "config.json"))
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause()
+        app.push_screen(HelpScreen())
+        await pilot.pause()
+        assert isinstance(app.screen, HelpScreen)
+        await pilot.resize_terminal(50, 30)
+        await pilot.pause()
+        base = app.screen_stack[0]
+        assert base.has_class("narrow")
+        # Back to wide: the class is removed from every screen again.
+        await pilot.resize_terminal(100, 30)
+        await pilot.pause()
+        assert not base.has_class("narrow")

@@ -285,6 +285,21 @@ def aqi_label(aqi: int) -> str:
     return "extreme"
 
 
+def aqi_style(aqi: int) -> str:
+    """Rich style colour matching the aqi_label bands (European scale)."""
+    if aqi <= 20:
+        return "green"
+    if aqi <= 40:
+        return "yellow"
+    if aqi <= 60:
+        return "orange1"
+    if aqi <= 80:
+        return "red"
+    if aqi <= 100:
+        return "magenta"
+    return "bold red"
+
+
 def sparkline(values: list[float] | tuple[float, ...], width: int = 12) -> str:
     points = [float(v) for v in values if math.isfinite(float(v))][:width]
     if not points:
@@ -307,6 +322,10 @@ def format_temp(value_c: float, units: str) -> str:
 
 def format_wind(kmh: float, units: str) -> str:
     return f"{kmh * 0.621371:.0f} mph" if units.upper() == "F" else f"{kmh:.0f} km/h"
+
+
+def format_rain(millimetres: float, units: str) -> str:
+    return f"{millimetres / 25.4:.2f} in" if units.upper() == "F" else f"{millimetres:.1f} mm"
 
 
 def wind_direction(degrees: float) -> str:

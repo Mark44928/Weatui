@@ -39,13 +39,17 @@ weatui
 ## Features
 
 - saved cities in a readable JSON config
-- current conditions, feels-like, humidity, wind, UV, rain and air quality
+- current conditions, feels-like, humidity, wind, UV and rain
+- dedicated air-quality panel (European AQI + PM2.5 / PM10)
 - 12-hour temperature sparkline + next 7 days and next 6 hours
+- full 24-hour hourly table on demand (`h`)
 - city search with proper match picking
 - all-cities compare table
-- Celsius / Fahrenheit toggle
+- Celsius / Fahrenheit toggle (rain switches to inches in imperial)
 - themes: Greenit, Bluney, Yellen, Gruvbox, Catppuccin, Tokyo Night, Mono
-- automatic refresh (10 min default)
+- automatic refresh (10 min default) with a loading indicator
+- clear offline / error states: keeps the last good data and marks it stale
+- in-app key help (`?`)
 - no API key, no account, no telemetry
 
 ## Keys
@@ -57,9 +61,11 @@ weatui
 | `↑` / `↓` | choose a saved city |
 | `[` / `]` | move city up / down |
 | `r` | refresh now |
+| `h` | toggle the full 24-hour table |
 | `u` | Celsius / Fahrenheit |
 | `t` | cycle theme |
 | `v` | compare all cities |
+| `?` | key help |
 | `q` | quit |
 
 ## Related Mark44928 projects

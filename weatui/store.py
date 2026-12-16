@@ -13,6 +13,14 @@ from .weather import City
 UNITS = ("C", "F")
 THEMES = ("greenit", "bluney", "yellen", "gruvbox", "catppuccin", "tokyonight", "mono")
 MAX_CITIES = 24
+# Geocoders jitter a few hundredths of an arc-second between calls for the
+# same place; treat anything closer than this as the same location (~11 m).
+COORD_EPSILON = 1e-4
+
+
+def same_location(a: City, b: City) -> bool:
+    """True when two coordinates point at (essentially) the same spot."""
+    return abs(a.latitude - b.latitude) < COORD_EPSILON and abs(a.longitude - b.longitude) < COORD_EPSILON
 
 
 def config_path() -> Path:
@@ -115,7 +123,7 @@ class Store:
                     tmp.unlink()
 
     def add_city(self, city: City) -> bool:
-        if any(item.latitude == city.latitude and item.longitude == city.longitude for item in self.config.cities):
+        if any(same_location(item, city) for item in self.config.cities):
             return False
         if len(self.config.cities) >= MAX_CITIES:
             return False

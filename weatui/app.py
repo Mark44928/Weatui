@@ -20,12 +20,15 @@ from .weather import (
     Forecast,
     WeatherError,
     aqi_label,
+    aqi_style,
     fetch_air_quality,
     fetch_forecast,
+    format_rain,
     format_temp,
     format_wind,
     search_cities,
     sparkline,
+    weather_icon,
     weather_text,
     wind_direction,
 )
@@ -105,6 +108,29 @@ class CompareScreen(ModalScreen[None]):
         self.dismiss()
 
 
+class HelpScreen(ModalScreen[None]):
+    """Lists every key binding the main screen understands."""
+
+    BINDINGS = [
+        Binding("escape", "close", "Close"),
+        Binding("q", "close", "Close"),
+    ]
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="help-card"):
+            yield Static("KEYS", id="add-title")
+            keys = Text()
+            keys.append(" ↑ / ↓       choose a saved city\n")
+            for binding in self.app.BINDINGS:
+                key = binding.key_display or binding.key
+                keys.append(f" {key:<14}{binding.description}\n")
+            yield Static(keys, id="help-keys")
+            yield Static("Esc / q close", id="add-hint")
+
+    def action_close(self) -> None:
+        self.dismiss()
+
+
 class ConfirmRemoveScreen(ModalScreen[bool]):
     BINDINGS = [
         Binding("escape", "cancel", "Cancel"),
@@ -139,9 +165,11 @@ class WeatuiApp(App[None]):
         Binding("r", "refresh", "Refresh"),
         Binding("[", "move_up", "Move up"),
         Binding("]", "move_down", "Move down"),
+        Binding("h", "toggle_hourly", "Hourly"),
         Binding("u", "toggle_units", "Units"),
         Binding("t", "cycle_theme", "Theme"),
         Binding("v", "compare", "All cities"),
+        Binding("question_mark", "help", "Help", key_display="?"),
         Binding("q", "quit", "Quit"),
     ]
 
@@ -150,9 +178,13 @@ class WeatuiApp(App[None]):
         self.store = store or Store()
         self.forecasts: dict[tuple[float, float], Forecast] = {}
         self.air: dict[tuple[float, float], Air] = {}
-        self._pending_selection: tuple[float, float] | None = None
+        self._errors: dict[tuple[float, float], str] = {}
+        self._fetched_at: dict[tuple[float, float], datetime] = {}
         self._last_update: datetime | None = None
-        self._city_serial = 0
+        self._hourly_mode = False
+        self._busy = False
+        self._refresh_gen = 0
+        self._geocode_gen = 0
 
     def compose(self) -> ComposeResult:
         with Vertical(id="shell"):
@@ -161,14 +193,24 @@ class WeatuiApp(App[None]):
                 with Vertical(id="sidebar"):
                     yield Static("CITIES", classes="section")
                     yield ListView(id="cities")
-                    yield Static("a add  d remove  ↑↓ browse\n[ ] move  v all\nr refresh  u units  t theme", id="side-hint")
+                    yield Static(
+                        "a add  d remove  ↑↓ browse\n"
+                        "[ ] move  h hourly  v all\n"
+                        "r refresh  u units  t theme\n"
+                        "? help",
+                        id="side-hint",
+                    )
                 with VerticalScroll(id="details"):
                     yield Static("CURRENT", classes="section")
                     yield Static(id="current")
+                    yield Static(id="busy")
+                    yield Static("AIR QUALITY", classes="section")
+                    yield Static(id="air")
                     yield Static("NEXT 7 DAYS", classes="section")
                     yield DataTable(id="days", zebra_stripes=True, cursor_type="none")
-                    yield Static("NEXT HOURS", classes="section")
+                    yield Static("NEXT HOURS", classes="section", id="hours-label")
                     yield Static(id="hours")
+                    yield DataTable(id="hourly-table", zebra_stripes=True, cursor_type="none")
             yield Static(self._footer_text(), id="statusbar")
 
     def on_mount(self) -> None:
@@ -178,7 +220,12 @@ class WeatuiApp(App[None]):
         self.action_refresh()
 
     def on_resize(self, event: events.Resize) -> None:
-        self.screen.set_class(event.size.width < 64, "narrow")
+        # Apply to every screen in the stack: while a modal is open the top
+        # screen is the modal, so setting the class only there would leave the
+        # base screen's narrow class stale after the modal closes.
+        narrow = event.size.width < 64
+        for screen in self.screen_stack:
+            screen.set_class(narrow, "narrow")
 
     def _footer_text(self) -> Text:
         if self.store.config.cities:
@@ -211,9 +258,11 @@ class WeatuiApp(App[None]):
             return
         city_list = self.query_one("#cities", ListView)
         city_list.clear()
+        # No widget ids here on purpose: ids would need a monotonic counter to
+        # stay unique across clear()+append cycles, which grows unbounded in a
+        # long-running session. Nothing queries these items by id.
         for city in self.store.config.cities:
-            self._city_serial += 1
-            city_list.append(ListItem(Label(city.name), id=f"city-{self._city_serial}"))
+            city_list.append(ListItem(Label(city.name)))
         if self.store.config.cities:
             city_list.index = self.store.config.selected
 
@@ -222,19 +271,39 @@ class WeatuiApp(App[None]):
             return
         cities = self.store.config.cities
         if not cities:
-            self.query_one("#current", Static).update("Add a city to see the forecast.")
+            self.query_one("#current", Static).update(
+                Text(
+                    "No cities saved yet.\n\n"
+                    "Press a to search the Open-Meteo geocoder and add a city.\n"
+                    "Current weather, air quality and forecasts will appear here.",
+                    style="dim",
+                )
+            )
             self.query_one("#days", DataTable).clear(columns=True)
             self.query_one("#hours", Static).update("")
+            self._set_hours_visibility(None)
+            self.query_one("#air", Static).update(Text("—", style="dim"))
             self.query_one("#statusbar", Static).update(self._footer_text())
             return
         city = cities[self.store.config.selected]
         key = (city.latitude, city.longitude)
-        self._pending_selection = key
         forecast = self.forecasts.get(key)
+        error = self._errors.get(key)
+        current = self.query_one("#current", Static)
         if forecast is None:
-            self.query_one("#current", Static).update(f"{city.label}\n\nLoading forecast…")
+            if error:
+                text = Text()
+                text.append(f"{city.label}\n\n", style="bold")
+                text.append("⚠  could not load the forecast\n", style="bold red")
+                text.append(f"{error}\n\n", style="dim")
+                text.append("Check your connection, then press r to retry.", style="dim")
+                current.update(text)
+            else:
+                current.update(f"{city.label}\n\nLoading forecast…")
             self.query_one("#days", DataTable).clear(columns=True)
             self.query_one("#hours", Static).update("")
+            self._set_hours_visibility(None)
+            self.query_one("#air", Static).update(Text("—", style="dim"))
         else:
             self._render_forecast(city, forecast)
         self.query_one("#statusbar", Static).update(self._footer_text())
@@ -244,7 +313,10 @@ class WeatuiApp(App[None]):
         current = Text()
         current.append(f"{city.label}\n\n", style="bold")
         current.append(f"{format_temp(forecast.temperature_c, units)}", style="bold")
-        current.append(f"  ·  {weather_text(forecast.code)}\n", style="")
+        current.append(
+            f"  ·  {weather_icon(forecast.code, forecast.is_day)} {weather_text(forecast.code)}\n",
+            style="",
+        )
         current.append(
             f"feels {format_temp(forecast.feels_like_c, units)}  ·  "
             f"{forecast.humidity}% humidity  ·  "
@@ -252,17 +324,20 @@ class WeatuiApp(App[None]):
             f"UV {forecast.uv:.0f}\n",
             style="dim",
         )
-        current.append(f"{forecast.precipitation_mm:.1f} mm now", style="dim")
-        air = self.air.get((city.latitude, city.longitude))
-        if air is not None:
+        current.append(f"{format_rain(forecast.precipitation_mm, units)} now", style="dim")
+        key = (city.latitude, city.longitude)
+        if key in self._errors:
+            fetched = self._fetched_at.get(key)
+            when = fetched.strftime("%H:%M") if fetched else "earlier"
             current.append(
-                f"  ·  AQI {air.aqi} {aqi_label(air.aqi)}  ·  PM2.5 {air.pm2_5:.0f}  ·  PM10 {air.pm10:.0f}",
-                style="dim",
+                f"\n⚠  last refresh failed — showing cached data from {when}",
+                style="yellow",
             )
         trend = sparkline([hour.temperature_c for hour in forecast.hours[:12]])
         if trend:
             current.append(f"\n12h  {trend}", style="dim")
         self.query_one("#current", Static).update(current)
+        self._render_air(key)
 
         table = self.query_one("#days", DataTable)
         table.clear(columns=True)
@@ -270,7 +345,7 @@ class WeatuiApp(App[None]):
         for day in forecast.days:
             table.add_row(
                 day.date[5:],
-                weather_text(day.code),
+                f"{weather_icon(day.code)} {weather_text(day.code)}",
                 format_temp(day.high_c, units),
                 format_temp(day.low_c, units),
                 f"{day.precipitation_chance}%",
@@ -278,45 +353,147 @@ class WeatuiApp(App[None]):
                 f"{day.sunrise}–{day.sunset}",
             )
         hours = "   ".join(
-            f"{hour.time[-5:]} {format_temp(hour.temperature_c, units)} {hour.precipitation_chance}%"
+            f"{hour.time[-5:]} {weather_icon(hour.code)} "
+            f"{format_temp(hour.temperature_c, units)} {hour.precipitation_chance}%"
             for hour in forecast.hours[:6]
         )
         self.query_one("#hours", Static).update(hours or "No hourly data")
+        self._render_hourly_table(forecast, units)
+        self._set_hours_visibility(forecast)
+
+    def _render_hourly_table(self, forecast: Forecast, units: str) -> None:
+        table = self.query_one("#hourly-table", DataTable)
+        table.clear(columns=True)
+        table.add_columns("Time", "Sky", "Temp", "Rain")
+        for hour in forecast.hours:
+            table.add_row(
+                hour.time[-5:],
+                f"{weather_icon(hour.code)} {weather_text(hour.code)}",
+                format_temp(hour.temperature_c, units),
+                f"{hour.precipitation_chance}%",
+            )
+
+    def _set_hours_visibility(self, forecast: Forecast | None) -> None:
+        """Swap between the compact hour strip and the full hourly table."""
+        label = self.query_one("#hours-label", Static)
+        strip = self.query_one("#hours", Static)
+        table = self.query_one("#hourly-table", DataTable)
+        if forecast is None or not forecast.hours:
+            label.update("NEXT HOURS")
+            strip.styles.display = "block"
+            table.styles.display = "none"
+            return
+        if self._hourly_mode:
+            label.update("NEXT 24 HOURS  ·  h to collapse")
+            strip.styles.display = "none"
+            table.styles.display = "block"
+        else:
+            label.update("NEXT HOURS  ·  h for full table")
+            strip.styles.display = "block"
+            table.styles.display = "none"
+
+    def _render_air(self, key: tuple[float, float]) -> None:
+        widget = self.query_one("#air", Static)
+        air = self.air.get(key)
+        if air is None:
+            widget.update(Text("air quality unavailable", style="dim"))
+            return
+        style = aqi_style(air.aqi)
+        text = Text()
+        text.append(f"AQI {air.aqi}", style=f"bold {style}")
+        text.append(f" · {aqi_label(air.aqi)}", style=style)
+        text.append(f"  ·  PM2.5 {air.pm2_5:.0f} µg/m³  ·  PM10 {air.pm10:.0f} µg/m³", style="dim")
+        widget.update(text)
 
     def _set_status(self, message: str) -> None:
         if not self._shell_ready():
             return
         self.query_one("#statusbar", Static).update(Text(message, style="dim"))
 
+    def _set_busy(self, busy: bool) -> None:
+        self._busy = busy
+        if not self._shell_ready():
+            return
+        widget = self.query_one("#busy", Static)
+        if busy:
+            widget.styles.display = "block"
+            widget.update(Text("⟳ refreshing weather…", style="bold"))
+        else:
+            widget.styles.display = "none"
+            widget.update("")
+
     def action_refresh(self) -> None:
         if not self.store.config.cities:
             self._render_selection()
             return
-        self._refresh_worker()
+        self._start_refresh()
+
+    def _start_refresh(self) -> None:
+        self._refresh_gen += 1
+        self._refresh_worker(self._refresh_gen)
 
     @work(thread=True, exclusive=True)
-    def _refresh_worker(self) -> None:
-        for city in list(self.store.config.cities):
-            try:
-                forecast = fetch_forecast(city)
-            except WeatherError as exc:
-                self.call_from_thread(self._set_status, f"{city.label}: {exc}")
-                continue
-            self.call_from_thread(self._store_forecast, city, forecast)
-            try:
-                air = fetch_air_quality(city)
-            except WeatherError:
-                continue
-            self.call_from_thread(self._store_air, city, air)
+    def _refresh_worker(self, gen: int) -> None:
+        self.call_from_thread(self._set_busy, True)
+        try:
+            for city in list(self.store.config.cities):
+                try:
+                    forecast = fetch_forecast(city)
+                except WeatherError as exc:
+                    self.call_from_thread(self._record_error, city, str(exc), gen)
+                    continue
+                self.call_from_thread(self._store_forecast, city, forecast, gen)
+                try:
+                    air = fetch_air_quality(city)
+                except WeatherError:
+                    continue
+                self.call_from_thread(self._store_air, city, air, gen)
+        finally:
+            self.call_from_thread(self._finish_refresh, gen)
 
-    def _store_forecast(self, city: City, forecast: Forecast) -> None:
-        self.forecasts[(city.latitude, city.longitude)] = forecast
-        self._last_update = datetime.now()
+    def _city_present(self, city: City) -> bool:
+        """True when the city is still in the saved list (a refresh worker may
+        hold a stale snapshot of a city that has since been removed)."""
+        return any(
+            saved.latitude == city.latitude and saved.longitude == city.longitude
+            for saved in self.store.config.cities
+        )
+
+    def _refresh_is_current(self, gen: int) -> bool:
+        """A superseded worker's thread keeps running (Textual cannot kill
+        executor threads), so its callbacks must be dropped once a newer
+        refresh has started."""
+        return gen == self._refresh_gen
+
+    def _record_error(self, city: City, message: str, gen: int) -> None:
+        if not self._refresh_is_current(gen) or not self._city_present(city):
+            return
+        self._errors[(city.latitude, city.longitude)] = message
+        self._set_status(f"{city.label}: {message}")
         self._render_selection()
 
-    def _store_air(self, city: City, air: Air) -> None:
+    def _store_forecast(self, city: City, forecast: Forecast, gen: int) -> None:
+        if not self._refresh_is_current(gen) or not self._city_present(city):
+            return
+        key = (city.latitude, city.longitude)
+        self.forecasts[key] = forecast
+        self._errors.pop(key, None)
+        now = datetime.now()
+        self._fetched_at[key] = now
+        self._last_update = now
+        self._render_selection()
+
+    def _store_air(self, city: City, air: Air, gen: int) -> None:
+        if not self._refresh_is_current(gen) or not self._city_present(city):
+            return
         self.air[(city.latitude, city.longitude)] = air
         self._render_selection()
+
+    def _finish_refresh(self, gen: int) -> None:
+        # A superseded (cancelled) worker must not clear the busy indicator
+        # while its replacement is still running.
+        if self._refresh_is_current(gen):
+            self._set_busy(False)
 
     def action_compare(self) -> None:
         rows: list[tuple[str, ...]] = []
@@ -335,7 +512,7 @@ class WeatuiApp(App[None]):
                     format_temp(forecast.feels_like_c, units),
                     f"{forecast.humidity}%",
                     format_wind(forecast.wind_kmh, units),
-                    f"{forecast.precipitation_mm:.1f} mm",
+                    format_rain(forecast.precipitation_mm, units),
                     str(air.aqi) if air else "—",
                 )
             )
@@ -349,19 +526,29 @@ class WeatuiApp(App[None]):
 
     def _lookup_city(self, name: str | None) -> None:
         if name:
+            self._geocode_gen += 1
+            gen = self._geocode_gen
             self._set_status(f"searching {name}…")
-            self._geocode_worker(name)
+            self._geocode_worker(name, gen)
 
     @work(thread=True, exclusive=True)
-    def _geocode_worker(self, name: str) -> None:
+    def _geocode_worker(self, name: str, gen: int) -> None:
         try:
             cities = search_cities(name)
         except WeatherError as exc:
-            self.call_from_thread(self._set_status, str(exc))
+            self.call_from_thread(self._geocode_failed, str(exc), gen)
             return
-        self.call_from_thread(self._pick_city, cities)
+        self.call_from_thread(self._pick_city, cities, gen)
 
-    def _pick_city(self, cities: list[City]) -> None:
+    def _geocode_failed(self, message: str, gen: int) -> None:
+        # A superseded search's thread keeps running; don't let its error
+        # clobber the status of a newer search.
+        if gen == self._geocode_gen:
+            self._set_status(message)
+
+    def _pick_city(self, cities: list[City], gen: int) -> None:
+        if gen != self._geocode_gen:
+            return
         self.push_screen(CityPickerScreen(cities), self._add_city)
 
     def _add_city(self, city: City) -> None:
@@ -373,7 +560,7 @@ class WeatuiApp(App[None]):
         self._render_cities()
         self._render_selection()
         self._set_status(f"added {city.label}")
-        self._refresh_worker()
+        self._start_refresh()
 
     def action_remove_city(self) -> None:
         if not self.store.config.cities:
@@ -389,6 +576,8 @@ class WeatuiApp(App[None]):
         key = (city.latitude, city.longitude)
         self.forecasts.pop(key, None)
         self.air.pop(key, None)
+        self._errors.pop(key, None)
+        self._fetched_at.pop(key, None)
         self._render_cities()
         self._render_selection()
         self._set_status(f"removed {city.name}")
@@ -409,6 +598,13 @@ class WeatuiApp(App[None]):
     def action_toggle_units(self) -> None:
         self.store.set_units("F" if self.store.config.units == "C" else "C")
         self._render_selection()
+
+    def action_toggle_hourly(self) -> None:
+        self._hourly_mode = not self._hourly_mode
+        self._render_selection()
+
+    def action_help(self) -> None:
+        self.push_screen(HelpScreen())
 
     def action_cycle_theme(self) -> None:
         index = THEMES.index(self.store.config.theme)

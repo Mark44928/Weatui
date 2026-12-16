@@ -194,3 +194,50 @@ def test_forecast_skips_days_without_high_or_low(monkeypatch) -> None:
     city = weather.City("Manila", "", "Philippines", 14.6, 121.0)
     forecast = weather.fetch_forecast(city)
     assert [day.date for day in forecast.days] == ["2026-01-02"]
+
+
+def test_format_rain_metric_and_imperial() -> None:
+    assert weather.format_rain(0.0, "C") == "0.0 mm"
+    assert weather.format_rain(2.5, "C") == "2.5 mm"
+    assert weather.format_rain(25.4, "F") == "1.00 in"
+    assert weather.format_rain(0.0, "F") == "0.00 in"
+
+
+def test_aqi_style_matches_label_bands() -> None:
+    assert weather.aqi_style(10) == "green"
+    assert weather.aqi_style(30) == "yellow"
+    assert weather.aqi_style(50) == "orange1"
+    assert weather.aqi_style(70) == "red"
+    assert weather.aqi_style(90) == "magenta"
+    assert weather.aqi_style(150) == "bold red"
+
+
+def test_request_json_wraps_network_error(monkeypatch) -> None:
+    # Probe: a transport-level failure must surface as WeatherError, never a
+    # raw OSError leaking to callers.
+    def offline(*_args, **_kwargs):
+        raise OSError("simulated offline")
+
+    monkeypatch.setattr(weather, "urlopen", offline)
+    with pytest.raises(weather.WeatherError):
+        weather._request_json("https://api.open-meteo.com/v1/forecast?x=1")
+
+
+def test_forecast_rejects_missing_section(monkeypatch) -> None:
+    # Probe: a payload missing the hourly/daily sections entirely is a partial
+    # response and must be rejected rather than silently rendering empty.
+    monkeypatch.setattr(
+        weather,
+        "_request_json",
+        lambda *_a, **_k: {
+            "current": {
+                "time": "2026-01-01T12:00",
+                "temperature_2m": 30,
+                "apparent_temperature": 33,
+                "relative_humidity_2m": 70,
+            }
+        },
+    )
+    city = weather.City("Manila", "", "Philippines", 14.6, 121.0)
+    with pytest.raises(weather.WeatherError):
+        weather.fetch_forecast(city)

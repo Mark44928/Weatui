@@ -93,6 +93,28 @@ ListView > ListItem.-highlight {
     color: #9CB8A3;
 }
 
+#busy {
+    display: none;
+    height: auto;
+    margin-top: 1;
+    color: #7BD88F;
+    text-style: bold;
+}
+
+#air {
+    height: auto;
+    color: #9CB8A3;
+}
+
+#hourly-table {
+    display: none;
+    height: 16;
+    scrollbar-size-vertical: 1;
+    border: round #2F6B4C;
+    background: #122A1F;
+    color: #DEF4E5;
+}
+
 #side-hint {
     height: auto;
     color: #6F917B;
@@ -135,53 +157,61 @@ ListView > ListItem.-highlight {
 .theme-greenit { background: #0C1F17; color: #DEF4E5; }
 .theme-greenit ListView > ListItem.-highlight { background: #7BD88F; color: #07140D; }
 .theme-greenit #topbar { color: #7BD88F; border-bottom: solid #2F6B4C; }
-.theme-greenit #cities, .theme-greenit #current, .theme-greenit #days, .theme-greenit #add-card { background: #122A1F; border: round #2F6B4C; color: #DEF4E5; }
+.theme-greenit #cities, .theme-greenit #current, .theme-greenit #days, .theme-greenit #hourly-table, .theme-greenit #add-card { background: #122A1F; border: round #2F6B4C; color: #DEF4E5; }
+.theme-greenit #busy { color: #7BD88F; }
 
 .theme-bluney { background: #0E1B2E; color: #E3EFF9; }
 .theme-bluney ListView > ListItem.-highlight { background: #7DBBFF; color: #07101E; }
 .theme-bluney #topbar { color: #7DBBFF; border-bottom: solid #2C4E78; }
 .theme-bluney #sidebar { border-right: solid #2C4E78; }
-.theme-bluney #cities, .theme-bluney #current, .theme-bluney #days, .theme-bluney #add-card { background: #122A46; border: round #2C4E78; color: #E3EFF9; }
+.theme-bluney #cities, .theme-bluney #current, .theme-bluney #days, .theme-bluney #hourly-table, .theme-bluney #add-card { background: #122A46; border: round #2C4E78; color: #E3EFF9; }
 .theme-bluney #statusbar { border-top: solid #2C4E78; color: #9DB8D2; }
+.theme-bluney #busy { color: #7DBBFF; }
 
 .theme-yellen { background: #171408; color: #F3E8B8; }
 .theme-yellen ListView > ListItem.-highlight { background: #F2D14E; color: #171408; }
 .theme-yellen #topbar { color: #F2D14E; border-bottom: solid #6E5B25; }
 .theme-yellen #sidebar { border-right: solid #6E5B25; }
-.theme-yellen #cities, .theme-yellen #current, .theme-yellen #days, .theme-yellen #add-card { background: #24200C; border: round #6E5B25; color: #F3E8B8; }
+.theme-yellen #cities, .theme-yellen #current, .theme-yellen #days, .theme-yellen #hourly-table, .theme-yellen #add-card { background: #24200C; border: round #6E5B25; color: #F3E8B8; }
 .theme-yellen #statusbar { border-top: solid #6E5B25; color: #A79765; }
-.theme-yellen .section, .theme-yellen #side-hint, .theme-yellen #hours { color: #A79765; }
+.theme-yellen .section, .theme-yellen #side-hint, .theme-yellen #hours, .theme-yellen #air { color: #A79765; }
+.theme-yellen #busy { color: #F2D14E; }
 
 .theme-mono { background: #0B0B0B; color: #F0F0F0; }
 .theme-mono ListView > ListItem.-highlight { background: #F0F0F0; color: #0B0B0B; }
 .theme-mono #topbar { color: #FFFFFF; border-bottom: solid #444444; }
 .theme-mono #sidebar { border-right: solid #444444; }
-.theme-mono #cities, .theme-mono #current, .theme-mono #days, .theme-mono #add-card { background: #161616; border: round #444444; color: #F0F0F0; }
+.theme-mono #cities, .theme-mono #current, .theme-mono #days, .theme-mono #hourly-table, .theme-mono #add-card { background: #161616; border: round #444444; color: #F0F0F0; }
 .theme-mono #statusbar { border-top: solid #444444; color: #999999; }
+.theme-mono #air { color: #999999; }
+.theme-mono #busy { color: #FFFFFF; }
 
 .theme-gruvbox { background: #282828; color: #EBDBB2; }
 .theme-gruvbox ListView > ListItem.-highlight { background: #FE8019; color: #282828; }
 .theme-gruvbox #topbar { color: #FE8019; border-bottom: solid #504945; }
 .theme-gruvbox #sidebar { border-right: solid #504945; }
-.theme-gruvbox #cities, .theme-gruvbox #current, .theme-gruvbox #days, .theme-gruvbox #add-card { background: #3C3836; border: round #504945; color: #EBDBB2; }
+.theme-gruvbox #cities, .theme-gruvbox #current, .theme-gruvbox #days, .theme-gruvbox #hourly-table, .theme-gruvbox #add-card { background: #3C3836; border: round #504945; color: #EBDBB2; }
 .theme-gruvbox #statusbar { border-top: solid #504945; color: #A89984; }
-.theme-gruvbox .section, .theme-gruvbox #side-hint, .theme-gruvbox #hours { color: #A89984; }
+.theme-gruvbox .section, .theme-gruvbox #side-hint, .theme-gruvbox #hours, .theme-gruvbox #air { color: #A89984; }
+.theme-gruvbox #busy { color: #FE8019; }
 
 .theme-catppuccin { background: #1E1E2E; color: #CDD6F4; }
 .theme-catppuccin ListView > ListItem.-highlight { background: #CBA6F7; color: #1E1E2E; }
 .theme-catppuccin #topbar { color: #CBA6F7; border-bottom: solid #45475A; }
 .theme-catppuccin #sidebar { border-right: solid #45475A; }
-.theme-catppuccin #cities, .theme-catppuccin #current, .theme-catppuccin #days, .theme-catppuccin #add-card { background: #313244; border: round #45475A; color: #CDD6F4; }
+.theme-catppuccin #cities, .theme-catppuccin #current, .theme-catppuccin #days, .theme-catppuccin #hourly-table, .theme-catppuccin #add-card { background: #313244; border: round #45475A; color: #CDD6F4; }
 .theme-catppuccin #statusbar { border-top: solid #45475A; color: #A6ADC8; }
-.theme-catppuccin .section, .theme-catppuccin #side-hint, .theme-catppuccin #hours { color: #A6ADC8; }
+.theme-catppuccin .section, .theme-catppuccin #side-hint, .theme-catppuccin #hours, .theme-catppuccin #air { color: #A6ADC8; }
+.theme-catppuccin #busy { color: #CBA6F7; }
 
 .theme-tokyonight { background: #1A1B26; color: #C0CAF5; }
 .theme-tokyonight ListView > ListItem.-highlight { background: #7AA2F7; color: #1A1B26; }
 .theme-tokyonight #topbar { color: #7AA2F7; border-bottom: solid #3B4261; }
 .theme-tokyonight #sidebar { border-right: solid #3B4261; }
-.theme-tokyonight #cities, .theme-tokyonight #current, .theme-tokyonight #days, .theme-tokyonight #add-card { background: #292E42; border: round #3B4261; color: #C0CAF5; }
+.theme-tokyonight #cities, .theme-tokyonight #current, .theme-tokyonight #days, .theme-tokyonight #hourly-table, .theme-tokyonight #add-card { background: #292E42; border: round #3B4261; color: #C0CAF5; }
 .theme-tokyonight #statusbar { border-top: solid #3B4261; color: #A9B1D6; }
-.theme-tokyonight .section, .theme-tokyonight #side-hint, .theme-tokyonight #hours { color: #A9B1D6; }
+.theme-tokyonight .section, .theme-tokyonight #side-hint, .theme-tokyonight #hours, .theme-tokyonight #air { color: #A9B1D6; }
+.theme-tokyonight #busy { color: #7AA2F7; }
 
 #pick-card {
     width: 70;
@@ -224,6 +254,21 @@ ListView > ListItem.-highlight {
     height: auto;
     padding: 1 0;
     color: #F5D6D8;
+}
+
+#help-card {
+    width: 64;
+    max-width: 100%;
+    height: auto;
+    padding: 1 2;
+    border: thick #7BD88F;
+    background: #122A1F;
+}
+
+#help-keys {
+    height: auto;
+    margin: 1 0;
+    color: #DEF4E5;
 }
 
 #compare-card {
