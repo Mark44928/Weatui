@@ -813,7 +813,21 @@ function openHelp() {
 
 // ── The Channel ──────────────────────────────────────────────────────────
 const CHANNEL_SEGMENTS = ["NOW", "7-DAY OUTLOOK", "HOURLY FORECAST", "LOCAL FORECAST"];
-let channelMusic = null;
+let channelMusic = null, channelUnlockBound = false;
+function unlockChannelAudio() {
+  if (!channelMusic) return;
+  const ctx = channelMusic.ctx;
+  if (ctx && ctx.state !== "running") {
+    try { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch { /* ignore */ }
+  }
+}
+function bindChannelUnlock() {
+  if (channelUnlockBound) return;
+  channelUnlockBound = true;
+  for (const ev of ["pointerdown", "keydown", "touchstart"]) {
+    document.addEventListener(ev, unlockChannelAudio, { passive: true });
+  }
+}
 const CHANNEL_CHORDS = [
   { bass: 38, notes: [50, 53, 57, 60, 64] },
   { bass: 43, notes: [53, 59, 60, 64, 69] },
@@ -936,8 +950,11 @@ function startChannelMusic() {
   if (!Ctor) return;
   let ctx;
   try { ctx = new Ctor(); } catch { return; }
+  bindChannelUnlock();
+  unlockChannelAudio();
   const master = ctx.createGain();
   master.gain.value = 0;
+  const t0 = ctx.currentTime;
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -20;
   comp.ratio.value = 3;
@@ -945,7 +962,8 @@ function startChannelMusic() {
   comp.release.value = 0.35;
   comp.connect(ctx.destination);
   master.connect(comp);
-  master.gain.linearRampToValueAtTime(0.17, ctx.currentTime + 1.8);
+  master.gain.setValueAtTime(0, t0);
+  master.gain.linearRampToValueAtTime(0.17, t0 + 1.8);
   const reverb = channelReverb(ctx, 2.1, 2.4);
   const wet = ctx.createGain();
   wet.gain.value = 0.22;
@@ -992,6 +1010,7 @@ function startChannelMusic() {
   ambLfo.start();
   const m = { ctx, master, noise, reverb, delay, step: 0, next: ctx.currentTime + 0.25, muted: false };
   m.timer = setInterval(() => {
+    if (ctx.state !== "running") { unlockChannelAudio(); return; }
     const now = ctx.currentTime;
     if (m.next < now - 0.5) m.next = now + 0.1;
     while (m.next < now + 0.35) {
