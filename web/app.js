@@ -1,0 +1,1008 @@
+"use strict";
+
+const STORE_KEY = "weatui_web_config_v1";
+const UNITS = ["C", "F"];
+const THEMES = ["greenit", "bluney", "yellen", "gruvbox", "catppuccin", "tokyonight", "mono"];
+const THEME_LABELS = {
+  greenit: "Greenit", bluney: "Bluney", yellen: "Yellen",
+  gruvbox: "Gruvbox", catppuccin: "Catppuccin", tokyonight: "Tokyo Night", mono: "Mono",
+};
+const MAX_CITIES = 24;
+const REFRESH_SECONDS = 600;
+const COORD_EPSILON = 1e-4;
+const GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search";
+const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
+const AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality";
+
+const WEATHER_TEXT = {
+  0: "clear sky", 1: "mostly clear", 2: "partly cloudy", 3: "overcast",
+  45: "fog", 48: "freezing fog", 51: "light drizzle", 53: "drizzle",
+  55: "heavy drizzle", 56: "freezing drizzle", 57: "heavy freezing drizzle",
+  61: "light rain", 63: "rain", 65: "heavy rain", 66: "freezing rain",
+  67: "heavy freezing rain", 71: "light snow", 73: "snow", 75: "heavy snow",
+  77: "snow grains", 80: "light showers", 81: "showers", 82: "violent showers",
+  85: "snow showers", 86: "heavy snow showers", 95: "thunderstorm",
+  96: "thunderstorm with hail", 99: "severe thunderstorm",
+};
+
+class WeatherError extends Error {}
+
+const state = {
+  config: { cities: [], units: "C", theme: "greenit", selected: 0, refreshSeconds: REFRESH_SECONDS },
+  forecasts: new Map(),
+  air: new Map(),
+  errors: new Map(),
+  fetchedAt: new Map(),
+  lastUpdate: null,
+  hourlyMode: false,
+  busy: false,
+  refreshGen: 0,
+  geocodeGen: 0,
+  channel: null,
+  refreshTimer: null,
+};
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+function cityLabel(city) {
+  const bits = [city.name];
+  if (city.admin && city.admin.toLowerCase() !== city.name.toLowerCase()) bits.push(city.admin);
+  if (city.country) bits.push(city.country);
+  return bits.join(", ");
+}
+
+function sameLocation(a, b) {
+  return Math.abs(a.latitude - b.latitude) < COORD_EPSILON &&
+    Math.abs(a.longitude - b.longitude) < COORD_EPSILON;
+}
+
+function cleanCity(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const name = String(raw.name ?? "").trim().slice(0, 80);
+  const latitude = Number(raw.latitude);
+  const longitude = Number(raw.longitude);
+  if (!name || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return null;
+  return {
+    name,
+    admin: String(raw.admin ?? "").trim().slice(0, 80),
+    country: String(raw.country ?? "").trim().slice(0, 80),
+    latitude,
+    longitude,
+  };
+}
+
+function loadConfig() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+    if (!raw || typeof raw !== "object") return { cities: [], units: "C", theme: "greenit", selected: 0, refreshSeconds: REFRESH_SECONDS };
+    const cities = [];
+    if (Array.isArray(raw.cities)) {
+      for (const item of raw.cities.slice(0, MAX_CITIES)) {
+        const city = cleanCity(item);
+        if (city) cities.push(city);
+      }
+    }
+    const units = String(raw.units || "C").toUpperCase();
+    const theme = String(raw.theme || "greenit").toLowerCase();
+    const refreshSeconds = Math.max(60, Math.min(3600, Number.isFinite(Number(raw.refreshSeconds)) ? Number(raw.refreshSeconds) : REFRESH_SECONDS));
+    const selected = cities.length ? Math.max(0, Math.min(cities.length - 1, Number.isInteger(Number(raw.selected)) ? Number(raw.selected) : 0)) : 0;
+    return {
+      cities,
+      units: UNITS.includes(units) ? units : "C",
+      theme: THEMES.includes(theme) ? theme : "greenit",
+      selected,
+      refreshSeconds,
+    };
+  } catch {
+    return { cities: [], units: "C", theme: "greenit", selected: 0, refreshSeconds: REFRESH_SECONDS };
+  }
+}
+
+function saveConfig() {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(state.config));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+function keyFor(city) {
+  return `${city.latitude},${city.longitude}`;
+}
+
+function selectedCity() {
+  const cities = state.config.cities;
+  if (!cities.length) return null;
+  const index = Math.max(0, Math.min(cities.length - 1, state.config.selected));
+  return cities[index];
+}
+
+function addCity(city) {
+  if (state.config.cities.some((c) => sameLocation(c, city))) return false;
+  if (state.config.cities.length >= MAX_CITIES) return false;
+  state.config.cities.push(city);
+  state.config.selected = state.config.cities.length - 1;
+  saveConfig();
+  return true;
+}
+
+function removeCity(index) {
+  if (index < 0 || index >= state.config.cities.length) return null;
+  const [removed] = state.config.cities.splice(index, 1);
+  state.config.selected = Math.max(0, Math.min(state.config.cities.length - 1, index));
+  const key = keyFor(removed);
+  state.forecasts.delete(key);
+  state.air.delete(key);
+  state.errors.delete(key);
+  state.fetchedAt.delete(key);
+  saveConfig();
+  return removed;
+}
+
+function moveCity(index, delta) {
+  const target = index + delta;
+  if (index < 0 || index >= state.config.cities.length || target < 0 || target >= state.config.cities.length) return;
+  const list = state.config.cities;
+  [list[index], list[target]] = [list[target], list[index]];
+  state.config.selected = target;
+  saveConfig();
+}
+
+function selectCity(index) {
+  if (index >= 0 && index < state.config.cities.length) {
+    state.config.selected = index;
+    saveConfig();
+  }
+}
+
+// ── formatting ───────────────────────────────────────────────────────────
+function formatTemp(c, units = state.config.units) {
+  const value = units === "F" ? c * 9 / 5 + 32 : c;
+  return `${Math.round(value)}°${units === "F" ? "F" : "C"}`;
+}
+function formatWind(kmh, units = state.config.units) {
+  return units === "F" ? `${Math.round(kmh * 0.621371)} mph` : `${Math.round(kmh)} km/h`;
+}
+function formatRain(mm, units = state.config.units) {
+  return units === "F" ? `${(mm / 25.4).toFixed(2)} in` : `${mm.toFixed(1)} mm`;
+}
+function windDirection(deg) {
+  const names = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  return names[Math.round(deg / 45) % 8];
+}
+function weatherText(code) { return WEATHER_TEXT[code] || "mixed weather"; }
+function weatherIcon(code, isDay = true) {
+  if (code === 0 || code === 1) return isDay ? "☀" : "☾";
+  if ([2, 3, 45, 48].includes(code)) return "☁";
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return "❄";
+  if ([95, 96, 99].includes(code)) return "⚡";
+  return "☂";
+}
+function aqiLabel(aqi) {
+  if (aqi <= 20) return "good";
+  if (aqi <= 40) return "fair";
+  if (aqi <= 60) return "moderate";
+  if (aqi <= 80) return "poor";
+  if (aqi <= 100) return "very poor";
+  return "extreme";
+}
+function aqiClass(aqi) {
+  if (aqi <= 20) return "aqi-good";
+  if (aqi <= 40) return "aqi-fair";
+  if (aqi <= 60) return "aqi-moderate";
+  if (aqi <= 80) return "aqi-poor";
+  if (aqi <= 100) return "aqi-verypoor";
+  return "aqi-extreme";
+}
+function sparkline(values, width = 12) {
+  const points = values.filter((v) => Number.isFinite(v)).slice(0, width);
+  if (!points.length) return "";
+  const low = Math.min(...points);
+  const high = Math.max(...points);
+  if (high - low < 0.1) return "─".repeat(points.length);
+  const blocks = "▁▂▃▄▅▆▇█";
+  return points.map((v) => blocks[Math.round((v - low) / (high - low) * (blocks.length - 1))]).join("");
+}
+function weekday(dateStr) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (!y || !m || !d) return dateStr.slice(5);
+  const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][day];
+}
+function esc(value) {
+  return String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
+// ── Open-Meteo API ───────────────────────────────────────────────────────
+async function requestJson(url, timeoutMs = 12000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const payload = await res.json();
+    if (!payload || typeof payload !== "object") throw new Error("unexpected response");
+    return payload;
+  } catch (err) {
+    if (err && err.name === "AbortError") throw new WeatherError("could not reach Open-Meteo: request timed out");
+    if (err instanceof WeatherError) throw err;
+    throw new WeatherError(`could not reach Open-Meteo: ${err.message || err}`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function number(value, fallback = 0) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+function requiredNumber(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) throw new WeatherError("response is missing a required reading");
+  return n;
+}
+
+async function searchCities(name) {
+  const query = String(name || "").trim().replace(/\s+/g, " ").slice(0, 80);
+  if (!query) throw new WeatherError("city name is empty");
+  const params = new URLSearchParams({ name: query, count: "6", language: "en", format: "json" });
+  const payload = await requestJson(`${GEOCODE_URL}?${params}`);
+  const cities = [];
+  for (const item of payload.results || []) {
+    if (!item || typeof item !== "object") continue;
+    const latitude = Number(item.latitude);
+    const longitude = Number(item.longitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) continue;
+    if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) continue;
+    const cityName = String(item.name || "").trim();
+    if (!cityName) continue;
+    cities.push({
+      name: cityName.slice(0, 80),
+      admin: String(item.admin1 || "").trim().slice(0, 80),
+      country: String(item.country || "").trim().slice(0, 80),
+      latitude,
+      longitude,
+    });
+  }
+  if (!cities.length) throw new WeatherError(`no city found for "${query}"`);
+  return cities;
+}
+
+async function fetchForecast(city, days = 7) {
+  const params = new URLSearchParams({
+    latitude: String(city.latitude),
+    longitude: String(city.longitude),
+    current: "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,uv_index",
+    hourly: "temperature_2m,precipitation_probability,weather_code",
+    daily: "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max,wind_speed_10m_max",
+    timezone: "auto",
+    forecast_days: String(Math.max(1, Math.min(16, days))),
+  });
+  const payload = await requestJson(`${FORECAST_URL}?${params}`);
+  const current = payload.current;
+  const hourly = payload.hourly;
+  const daily = payload.daily;
+  if (!current || !hourly || !daily) throw new WeatherError("Open-Meteo response is missing forecast sections");
+  const hourTimes = Array.isArray(hourly.time) ? hourly.time : [];
+  const hourTemps = hourly.temperature_2m || [];
+  const hourRain = hourly.precipitation_probability || [];
+  const hourCodes = hourly.weather_code || [];
+  const currentHour = String(current.time || "").slice(0, 13);
+  let start = 0;
+  if (currentHour) {
+    const idx = hourTimes.findIndex((t) => String(t).slice(0, 13) >= currentHour);
+    if (idx >= 0) start = idx;
+  }
+  const hours = [];
+  for (let offset = 0; offset < 24; offset++) {
+    const index = start + offset;
+    if (index >= hourTimes.length) break;
+    if (index < hourTemps.length && hourTemps[index] === null) continue;
+    hours.push({
+      time: String(hourTimes[index] || ""),
+      temperatureC: number(hourTemps[index]),
+      precipitationChance: Math.max(0, Math.min(100, Math.round(number(hourRain[index])))),
+      code: Math.round(number(hourCodes[index])),
+    });
+  }
+  const dailyTimes = Array.isArray(daily.time) ? daily.time : [];
+  const outDays = [];
+  for (let index = 0; index < Math.min(dailyTimes.length, days); index++) {
+    if (Array.isArray(daily.temperature_2m_max) && daily.temperature_2m_max[index] === null) continue;
+    if (Array.isArray(daily.temperature_2m_min) && daily.temperature_2m_min[index] === null) continue;
+    outDays.push({
+      date: String(dailyTimes[index]),
+      highC: number((daily.temperature_2m_max || [])[index]),
+      lowC: number((daily.temperature_2m_min || [])[index]),
+      code: Math.round(number((daily.weather_code || [])[index])),
+      precipitationChance: Math.max(0, Math.min(100, Math.round(number((daily.precipitation_probability_max || [])[index])))),
+      uv: number((daily.uv_index_max || [])[index]),
+      sunrise: String((daily.sunrise || [])[index] || "--:--").slice(-5),
+      sunset: String((daily.sunset || [])[index] || "--:--").slice(-5),
+    });
+  }
+  return {
+    currentTime: String(current.time || ""),
+    temperatureC: requiredNumber(current.temperature_2m),
+    feelsLikeC: requiredNumber(current.apparent_temperature),
+    humidity: Math.round(requiredNumber(current.relative_humidity_2m)),
+    precipitationMm: number(current.precipitation),
+    code: Math.round(number(current.weather_code)),
+    isDay: Boolean(current.is_day ?? 1),
+    windKmh: number(current.wind_speed_10m),
+    windDirection: Math.round(number(current.wind_direction_10m)),
+    uv: number(current.uv_index),
+    hours,
+    days: outDays,
+  };
+}
+
+async function fetchAirQuality(city) {
+  const params = new URLSearchParams({
+    latitude: String(city.latitude),
+    longitude: String(city.longitude),
+    current: "european_aqi,pm2_5,pm10",
+    timezone: "auto",
+  });
+  const payload = await requestJson(`${AIR_URL}?${params}`);
+  const current = payload.current;
+  if (!current) throw new WeatherError("Open-Meteo air response is missing current data");
+  if (current.european_aqi === null || current.european_aqi === undefined) throw new WeatherError("Open-Meteo air response is missing AQI");
+  return { aqi: Math.round(number(current.european_aqi)), pm2_5: number(current.pm2_5), pm10: number(current.pm10) };
+}
+
+// ── rendering ────────────────────────────────────────────────────────────
+function setBusy(busy) {
+  state.busy = busy;
+  const el = $("#busy");
+  if (!el) return;
+  el.hidden = !busy;
+  $("#btn-refresh").disabled = busy;
+}
+
+function setStatus(message) {
+  const el = $("#statusbar");
+  if (el) el.textContent = message;
+}
+
+function setFooter() {
+  const city = selectedCity();
+  if (!city) {
+    setStatus("No cities yet · press a to add one · © Open-Meteo.com (CC BY 4.0)");
+    return;
+  }
+  const updated = state.lastUpdate
+    ? state.lastUpdate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })
+    : "waiting";
+  setStatus(`${city.name} · ${state.config.units} · ${updated} · © Open-Meteo.com (CC BY 4.0)`);
+}
+
+function applyTheme() {
+  document.documentElement.dataset.theme = state.config.theme;
+  const btn = $("#btn-theme");
+  if (btn) btn.textContent = `Theme: ${THEME_LABELS[state.config.theme]}`;
+  $("#btn-units").textContent = `°${state.config.units}`;
+}
+
+function renderCities() {
+  const list = $("#cities");
+  if (!list) return;
+  const cities = state.config.cities;
+  $("#empty-cities").hidden = cities.length > 0;
+  $("#city-count").textContent = `${cities.length} / ${MAX_CITIES}`;
+  list.innerHTML = cities.map((city, index) => {
+    const forecast = state.forecasts.get(keyFor(city));
+    const temp = forecast ? `<span class="city-temp">${formatTemp(forecast.temperatureC)}</span>` : "";
+    const active = index === state.config.selected ? " active" : "";
+    return `<li class="city-item${active}" data-index="${index}">
+      <span class="city-name" title="${esc(cityLabel(city))}">${esc(city.name)}</span>
+      ${temp}
+      <span class="city-btns">
+        <button class="icon-btn" data-act="up" data-index="${index}" title="Move up">↑</button>
+        <button class="icon-btn" data-act="down" data-index="${index}" title="Move down">↓</button>
+        <button class="icon-btn" data-act="remove" data-index="${index}" title="Remove city">✕</button>
+      </span>
+    </li>`;
+  }).join("");
+}
+
+function clearForecastPanels() {
+  $("#air").className = "air dim";
+  $("#air").textContent = "—";
+  $("#days-body").innerHTML = "";
+  $("#hours-strip").innerHTML = "";
+  $("#hourly-body").innerHTML = "";
+  $("#hourly-wrap").hidden = true;
+  $("#hours-strip").hidden = false;
+  $("#hours-label").textContent = "NEXT HOURS";
+  const btn = $("#btn-hourly");
+  if (btn) btn.textContent = "h · full table";
+}
+
+function renderSelection() {
+  const city = selectedCity();
+  const current = $("#current");
+  renderCities();
+  if (!city) {
+    current.innerHTML = `<p class="dim">No cities saved yet.<br><br>Press <kbd>a</kbd> to search the Open-Meteo geocoder and add a city.<br>Current weather, air quality and forecasts will appear here.</p>`;
+    clearForecastPanels();
+    setFooter();
+    return;
+  }
+  const key = keyFor(city);
+  const forecast = state.forecasts.get(key);
+  const error = state.errors.get(key);
+  if (!forecast) {
+    if (error) {
+      current.innerHTML = `<p class="place">${esc(cityLabel(city))}</p>
+        <p class="error-box">⚠ could not load the forecast</p>
+        <p class="dim">${esc(error)}</p>
+        <p class="dim">Check your connection, then press <kbd>r</kbd> to retry.</p>`;
+    } else {
+      current.innerHTML = `<p class="place">${esc(cityLabel(city))}</p><p class="dim">Loading forecast…</p>`;
+    }
+    $("#air").className = "air dim";
+    $("#air").textContent = "—";
+    $("#days-body").innerHTML = "";
+    $("#hours-strip").innerHTML = "";
+    $("#hourly-body").innerHTML = "";
+    $("#hourly-wrap").hidden = true;
+    $("#hours-strip").hidden = false;
+    $("#hours-label").textContent = "NEXT HOURS";
+    setFooter();
+    return;
+  }
+  renderForecast(forecast, key);
+  setFooter();
+}
+
+function renderForecast(forecast, key) {
+  const units = state.config.units;
+  const city = selectedCity();
+  const current = $("#current");
+  const trend = sparkline(forecast.hours.slice(0, 12).map((h) => h.temperatureC));
+  let html = `<p class="place">${esc(cityLabel(city))}</p>
+    <p class="temp-line"><span class="temp-big">${formatTemp(forecast.temperatureC, units)}</span>
+    <span class="sky">${weatherIcon(forecast.code, forecast.isDay)} ${weatherText(forecast.code)}</span></p>
+    <div class="meta">
+      <span>feels <strong>${formatTemp(forecast.feelsLikeC, units)}</strong></span>
+      <span><strong>${forecast.humidity}%</strong> humidity</span>
+      <span>wind <strong>${formatWind(forecast.windKmh, units)} ${windDirection(forecast.windDirection)}</strong></span>
+      <span>UV <strong>${Math.round(forecast.uv)}</strong></span>
+      <span><strong>${formatRain(forecast.precipitationMm, units)}</strong> now</span>
+    </div>`;
+  if (trend) html += `<div class="spark">12h&nbsp;&nbsp;${trend}</div>`;
+  if (state.errors.has(key)) {
+    const fetched = state.fetchedAt.get(key);
+    const when = fetched ? fetched.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "earlier";
+    html += `<div class="stale">⚠ last refresh failed — showing cached data from ${when}</div>`;
+  }
+  current.innerHTML = html;
+
+  const air = state.air.get(key);
+  const airEl = $("#air");
+  if (air) {
+    const cls = aqiClass(air.aqi);
+    airEl.className = `air ${cls}`;
+    airEl.innerHTML = `<span class="aqi-badge">AQI ${air.aqi}</span> <strong>${aqiLabel(air.aqi)}</strong>
+      <span class="dim">· PM2.5 ${Math.round(air.pm2_5)} µg/m³ · PM10 ${Math.round(air.pm10)} µg/m³</span>`;
+  } else {
+    airEl.className = "air dim";
+    airEl.textContent = "air quality unavailable";
+  }
+
+  const days = $("#days-body");
+  days.innerHTML = forecast.days.map((day) => `<tr>
+    <td class="num">${day.date.slice(5)} <span class="dim">${weekday(day.date)}</span></td>
+    <td>${weatherIcon(day.code)} ${weatherText(day.code)}</td>
+    <td class="num">${formatTemp(day.highC, units)}</td>
+    <td class="num">${formatTemp(day.lowC, units)}</td>
+    <td class="num">${day.precipitationChance}%</td>
+    <td class="num">${Math.round(day.uv)}</td>
+    <td class="num">${day.sunrise}–${day.sunset}</td>
+  </tr>`).join("");
+
+  const hours = forecast.hours;
+  $("#hours-strip").innerHTML = hours.length
+    ? hours.slice(0, 6).map((hour) => `<div class="hour-chip">
+        <div class="t">${hour.time.slice(-5)}</div>
+        <div class="i">${weatherIcon(hour.code, hour.time.slice(11, 13) >= "06" && hour.time.slice(11, 13) < "18")}</div>
+        <div class="v">${formatTemp(hour.temperatureC, units)}</div>
+        <div class="r">${hour.precipitationChance}% rain</div>
+      </div>`).join("")
+    : `<p class="dim">No hourly data</p>`;
+  $("#hourly-body").innerHTML = hours.map((hour) => `<tr>
+    <td class="num">${hour.time.slice(-5)}</td>
+    <td>${weatherIcon(hour.code)} ${weatherText(hour.code)}</td>
+    <td class="num">${formatTemp(hour.temperatureC, units)}</td>
+    <td class="num">${hour.precipitationChance}%</td>
+  </tr>`).join("");
+  setHourlyVisibility(hours.length);
+}
+
+function setHourlyVisibility(hasHours) {
+  const label = $("#hours-label");
+  const strip = $("#hours-strip");
+  const table = $("#hourly-wrap");
+  const btn = $("#btn-hourly");
+  if (!hasHours) {
+    label.textContent = "NEXT HOURS";
+    strip.hidden = false;
+    table.hidden = true;
+    btn.textContent = "h · full table";
+    return;
+  }
+  if (state.hourlyMode) {
+    label.textContent = "NEXT 24 HOURS  ·  h to collapse";
+    strip.hidden = true;
+    table.hidden = false;
+    btn.textContent = "h · collapse";
+  } else {
+    label.textContent = "NEXT HOURS  ·  h for full table";
+    strip.hidden = false;
+    table.hidden = true;
+    btn.textContent = "h · full table";
+  }
+}
+
+// ── refresh loop ─────────────────────────────────────────────────────────
+function cityPresent(city) {
+  return state.config.cities.some((saved) => sameLocation(saved, city));
+}
+
+async function refreshWorker(gen) {
+  setBusy(true);
+  try {
+    for (const city of [...state.config.cities]) {
+      if (gen !== state.refreshGen) return;
+      try {
+        const forecast = await fetchForecast(city);
+        if (gen !== state.refreshGen) return;
+        if (!cityPresent(city)) continue;
+        const key = keyFor(city);
+        state.forecasts.set(key, forecast);
+        state.errors.delete(key);
+        const now = new Date();
+        state.fetchedAt.set(key, now);
+        state.lastUpdate = now;
+        renderSelection();
+      } catch (err) {
+        if (gen !== state.refreshGen) return;
+        if (!cityPresent(city)) continue;
+        state.errors.set(keyFor(city), err.message || String(err));
+        renderSelection();
+        setStatus(`${cityLabel(city)}: ${err.message || err}`);
+        continue;
+      }
+      try {
+        const air = await fetchAirQuality(city);
+        if (gen !== state.refreshGen) return;
+        if (!cityPresent(city)) continue;
+        state.air.set(keyFor(city), air);
+        const current = selectedCity();
+        if (current && sameLocation(current, city)) renderSelection();
+      } catch {
+        /* air quality stays unavailable for this city */
+      }
+    }
+  } finally {
+    if (gen === state.refreshGen) setBusy(false);
+  }
+}
+
+function actionRefresh() {
+  if (!state.config.cities.length) {
+    renderSelection();
+    return;
+  }
+  const gen = ++state.refreshGen;
+  refreshWorker(gen);
+}
+
+// ── modals ───────────────────────────────────────────────────────────────
+let modalKind = "";
+function openModal(html, kind, onMount) {
+  modalKind = kind;
+  const overlay = $("#overlay");
+  const modal = $("#modal");
+  modal.innerHTML = html;
+  overlay.hidden = false;
+  if (onMount) onMount(modal);
+}
+function closeModal() {
+  modalKind = "";
+  state.geocodeGen += 1;
+  $("#overlay").hidden = true;
+  $("#modal").innerHTML = "";
+}
+
+function openAddCity() {
+  openModal(`
+    <h2>ADD A CITY</h2>
+    <div class="field">
+      <input id="city-input" type="text" maxlength="80" placeholder="City name, e.g. Tokyo" autocomplete="off">
+      <button id="city-search" class="primary">Search</button>
+    </div>
+    <p id="add-error" class="error-box" hidden></p>
+    <p class="dim">Enter to search · Esc to cancel</p>`, "add", (modal) => {
+    const input = $("#city-input", modal);
+    const errorEl = $("#add-error", modal);
+    const go = async () => {
+      const name = input.value.trim();
+      if (!name) return;
+      const gen = ++state.geocodeGen;
+      setStatus(`searching ${name}…`);
+      errorEl.hidden = true;
+      $("#city-search", modal).disabled = true;
+      try {
+        const cities = await searchCities(name);
+        if (gen !== state.geocodeGen) return;
+        openCityPicker(cities);
+      } catch (err) {
+        if (gen !== state.geocodeGen) return;
+        errorEl.textContent = err.message || String(err);
+        errorEl.hidden = false;
+        $("#city-search", modal).disabled = false;
+        setStatus(err.message || String(err));
+      }
+    };
+    $("#city-search", modal).addEventListener("click", go);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        go();
+      }
+    });
+    input.focus();
+  });
+}
+
+function openCityPicker(cities) {
+  openModal(`
+    <h2>MATCHES</h2>
+    <ul class="match-list">
+      ${cities.map((city, i) => `<li><button data-i="${i}"><span>${esc(cityLabel(city))}</span><small>${city.latitude.toFixed(2)}, ${city.longitude.toFixed(2)}</small></button></li>`).join("")}
+    </ul>
+    <p class="dim">Click or press Enter to add · Esc to cancel</p>`, "pick", (modal) => {
+    const buttons = $$(".match-list button", modal);
+    buttons.forEach((btn) => btn.addEventListener("click", () => {
+      const city = cities[Number(btn.dataset.i)];
+      closeModal();
+      addCityFlow(city);
+    }));
+    buttons[0]?.focus();
+  });
+}
+
+function addCityFlow(city) {
+  if (!addCity(city)) {
+    setStatus("could not add (duplicate or limit reached)");
+    return;
+  }
+  renderSelection();
+  setStatus(`added ${cityLabel(city)}`);
+  actionRefresh();
+}
+
+function openRemoveConfirm() {
+  const city = selectedCity();
+  if (!city) return;
+  openModal(`
+    <h2>REMOVE CITY?</h2>
+    <p>${esc(cityLabel(city))}</p>
+    <div class="row"><button id="rm-yes" class="danger">Remove</button><button id="rm-no">Keep</button></div>
+    <p class="dim">y remove · n / Esc keep</p>`, "remove", (modal) => {
+    const remove = () => {
+      const index = state.config.selected;
+      closeModal();
+      const removed = removeCity(index);
+      renderSelection();
+      if (removed) setStatus(`removed ${removed.name}`);
+    };
+    $("#rm-yes", modal).addEventListener("click", remove);
+    $("#rm-no", modal).addEventListener("click", closeModal);
+  });
+}
+
+function openCompare() {
+  const rows = state.config.cities.map((city) => {
+    const forecast = state.forecasts.get(keyFor(city));
+    const air = state.air.get(keyFor(city));
+    if (!forecast) return `<tr><td>${esc(city.name)}</td><td>loading</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>`;
+    return `<tr>
+      <td>${esc(city.name)}</td>
+      <td class="num">${formatTemp(forecast.temperatureC)}</td>
+      <td>${weatherText(forecast.code)}</td>
+      <td class="num">${formatTemp(forecast.feelsLikeC)}</td>
+      <td class="num">${forecast.humidity}%</td>
+      <td class="num">${formatWind(forecast.windKmh)}</td>
+      <td class="num">${formatRain(forecast.precipitationMm)}</td>
+      <td class="num">${air ? air.aqi : "—"}</td>
+    </tr>`;
+  }).join("");
+  if (!rows) {
+    setStatus("no saved cities yet");
+    return;
+  }
+  openModal(`
+    <h2>ALL CITIES</h2>
+    <div class="table-wrap"><table class="weather-table">
+      <thead><tr><th>City</th><th>Now</th><th>Sky</th><th>Feels</th><th>Humidity</th><th>Wind</th><th>Rain</th><th>AQI</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+    <p class="dim">v / Esc close</p>`, "compare", (modal) => {
+    modal.querySelector("button")?.focus();
+  });
+}
+
+function openHelp() {
+  const items = [
+    ["a", "add a city"], ["d", "remove the selected city"], ["↑ / ↓", "choose a saved city"],
+    ["[ / ]", "move city up / down"], ["r", "refresh now"], ["h", "toggle full 24-hour table"],
+    ["u", "Celsius / Fahrenheit"], ["t", "cycle theme"], ["v", "compare all cities"],
+    ["c", "The Channel broadcast mode"], ["?", "key help"],
+  ];
+  openModal(`
+    <h2>KEYS</h2>
+    <div class="help-grid">${items.map(([k, d]) => `<span>${esc(k)}</span><span>${esc(d)}</span>`).join("")}</div>
+    <p class="dim">The Channel: ← / → or space change segment · Esc closes</p>
+    <div class="row"><button id="help-close">Close</button></div>`, "help", (modal) => {
+    $("#help-close", modal).addEventListener("click", closeModal);
+  });
+}
+
+// ── The Channel ──────────────────────────────────────────────────────────
+const CHANNEL_SEGMENTS = ["NOW", "7-DAY OUTLOOK", "HOURLY FORECAST", "LOCAL FORECAST"];
+
+function channelClock() {
+  return new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
+}
+
+function openChannel() {
+  if (!state.config.cities.length) {
+    setStatus("no saved cities yet — press a to add one");
+    return;
+  }
+  const city = selectedCity();
+  const key = keyFor(city);
+  state.channel = {
+    city,
+    forecast: state.forecasts.get(key) || null,
+    air: state.air.get(key) || null,
+    units: state.config.units,
+    segment: 0,
+    timers: [],
+  };
+  const el = $("#channel");
+  if (!$("#channel-hint")) {
+    const hint = document.createElement("div");
+    hint.className = "channel-hint";
+    hint.id = "channel-hint";
+    hint.textContent = "← → / space · Esc closes";
+    el.appendChild(hint);
+  }
+  el.hidden = false;
+  renderChannel();
+  state.channel.timers.push(setInterval(() => channelMove(1), 5000));
+  state.channel.timers.push(setInterval(() => paintChannelLdl(), 30000));
+}
+
+function closeChannel() {
+  if (state.channel) {
+    for (const t of state.channel.timers) clearInterval(t);
+    state.channel = null;
+  }
+  $("#channel").hidden = true;
+}
+
+function channelMove(delta) {
+  if (!state.channel) return;
+  state.channel.segment = (state.channel.segment + delta + CHANNEL_SEGMENTS.length) % CHANNEL_SEGMENTS.length;
+  renderChannel();
+  for (const t of state.channel.timers) clearInterval(t);
+  state.channel.timers = [
+    setInterval(() => channelMove(1), 5000),
+    setInterval(() => paintChannelLdl(), 30000),
+  ];
+}
+
+function paintChannelHeader() {
+  const ch = state.channel;
+  if (!ch) return;
+  const title = ch.forecast ? CHANNEL_SEGMENTS[ch.segment] : "STAND BY";
+  const header = $("#channel-header");
+  if (window.innerWidth >= 720) {
+    header.innerHTML = `<span class="flag"> THE WEATHER CHANNEL </span><span class="badge">WEATUI</span><span> LOCAL ON THE 8s · ${esc(title)}</span>`;
+  } else {
+    header.innerHTML = `<span class="flag"> WEATHER CHANNEL </span><span class="badge">${esc(title)}</span>`;
+  }
+}
+
+function paintChannelLdl() {
+  const ch = state.channel;
+  if (!ch) return;
+  const el = $("#channel-ldl");
+  const f = ch.forecast;
+  let base;
+  if (!f) {
+    base = `LDL · ${cityLabel(ch.city)} · FORECAST DATA TEMPORARILY UNAVAILABLE · STAND BY`;
+  } else {
+    base = `LDL · ${cityLabel(ch.city)} · NOW ${formatTemp(f.temperatureC, ch.units)} ${weatherText(f.code)} · ` +
+      `FEELS ${formatTemp(f.feelsLikeC, ch.units)} · HUMIDITY ${f.humidity}% · ` +
+      `WIND ${formatWind(f.windKmh, ch.units)} ${windDirection(f.windDirection)} · ${channelClock()} · `;
+  }
+  el.innerHTML = `<span>${esc(base + "***   " + base)}</span>`;
+}
+
+function channelBodyHtml() {
+  const ch = state.channel;
+  const f = ch.forecast;
+  if (!f) {
+    return `<div class="standby"><div class="accent" style="font-size:1.6em;font-weight:800">STAND BY</div>
+      <p>The Local Forecast is temporarily unavailable.</p>
+      <p style="color:#BFD7FF">Tune back after the next refresh.</p></div>`;
+  }
+  const units = ch.units;
+  const cityName = esc(cityLabel(ch.city).toUpperCase());
+  if (ch.segment === 0) {
+    let html = `<h3>LOCAL FORECAST FOR ${cityName}</h3>
+      <div class="big-temp">${formatTemp(f.temperatureC, units)}</div>
+      <div class="sky-line">${weatherIcon(f.code, f.isDay)} ${weatherText(f.code)}</div>
+      <p>FEELS LIKE ${formatTemp(f.feelsLikeC, units)} &nbsp; HUMIDITY ${f.humidity}% &nbsp; WIND ${formatWind(f.windKmh, units)} ${windDirection(f.windDirection)}</p>
+      <p>UV INDEX ${Math.round(f.uv)} &nbsp; RAIN ${formatRain(f.precipitationMm, units)}</p>`;
+    if (ch.air) html += `<p style="color:#B9F06A">AIR QUALITY &nbsp; AQI ${ch.air.aqi} &nbsp; ${aqiLabel(ch.air.aqi)}</p>`;
+    return html;
+  }
+  if (ch.segment === 1) {
+    if (!f.days.length) return `<h3>7-DAY OUTLOOK · ${cityName}</h3><p>OUTLOOK UNAVAILABLE</p>`;
+    return `<h3>7-DAY OUTLOOK · ${cityName}</h3>
+      <table><thead><tr><th>DAY</th><th>SKY</th><th>HIGH</th><th>LOW</th><th>RAIN</th><th>UV</th></tr></thead><tbody>
+      ${f.days.map((d) => `<tr><td>${weekday(d.date)}</td><td>${weatherIcon(d.code)} ${weatherText(d.code)}</td><td>${formatTemp(d.highC, units)}</td><td>${formatTemp(d.lowC, units)}</td><td>${d.precipitationChance}%</td><td>${Math.round(d.uv)}</td></tr>`).join("")}
+      </tbody></table>`;
+  }
+  if (ch.segment === 2) {
+    if (!f.hours.length) return `<h3>HOURLY FORECAST · ${cityName}</h3><p>HOURLY DATA UNAVAILABLE</p>`;
+    return `<h3>HOURLY FORECAST · ${cityName}</h3>
+      <table><thead><tr><th>TIME</th><th>SKY</th><th>TEMP</th><th>PRECIP</th></tr></thead><tbody>
+      ${f.hours.slice(0, 12).map((h) => `<tr><td>${h.time.slice(-5)}</td><td>${weatherIcon(h.code)} ${weatherText(h.code)}</td><td>${formatTemp(h.temperatureC, units)}</td><td>${h.precipitationChance}%</td></tr>`).join("")}
+      </tbody></table>`;
+  }
+  let html = `<h3>LOCAL FORECAST DISCUSSION · ${cityName}</h3>`;
+  if (f.days.length) {
+    const today = f.days[0];
+    html += `<p>TODAY: ${weatherIcon(today.code)} ${weatherText(today.code)}, high ${formatTemp(today.highC, units)}, low ${formatTemp(today.lowC, units)}, chance of precipitation ${today.precipitationChance}%.</p>
+      <p style="color:#8FD3FF">SUNRISE ${today.sunrise} &nbsp; SUNSET ${today.sunset} &nbsp; UV INDEX ${Math.round(today.uv)}</p>`;
+  }
+  html += `<p>RIGHT NOW: ${weatherIcon(f.code, f.isDay)} ${weatherText(f.code)} at ${formatTemp(f.temperatureC, units)}.</p>
+    <p style="color:#BFD7FF">Stay tuned for your complete local forecast, and count on Weatui for weather you can rely on, any time of day.</p>`;
+  return html;
+}
+
+function renderChannel() {
+  if (!state.channel) return;
+  paintChannelHeader();
+  paintChannelLdl();
+  $("#channel-body").innerHTML = channelBodyHtml();
+}
+
+// ── events + boot ────────────────────────────────────────────────────────
+function cycleTheme() {
+  const index = THEMES.indexOf(state.config.theme);
+  state.config.theme = THEMES[(index + 1) % THEMES.length];
+  saveConfig();
+  applyTheme();
+  renderSelection();
+}
+
+function toggleUnits() {
+  state.config.units = state.config.units === "C" ? "F" : "C";
+  saveConfig();
+  applyTheme();
+  renderSelection();
+}
+
+function toggleHourly() {
+  state.hourlyMode = !state.hourlyMode;
+  renderSelection();
+}
+
+function moveSelection(delta) {
+  const cities = state.config.cities;
+  if (!cities.length) return;
+  const next = (state.config.selected + delta + cities.length) % cities.length;
+  selectCity(next);
+  renderSelection();
+}
+
+function wireEvents() {
+  $("#btn-add").addEventListener("click", openAddCity);
+  $("#btn-refresh").addEventListener("click", actionRefresh);
+  $("#btn-units").addEventListener("click", toggleUnits);
+  $("#btn-theme").addEventListener("click", cycleTheme);
+  $("#btn-compare").addEventListener("click", openCompare);
+  $("#btn-channel").addEventListener("click", openChannel);
+  $("#btn-help").addEventListener("click", openHelp);
+  $("#btn-hourly").addEventListener("click", toggleHourly);
+  $("#overlay").addEventListener("click", (e) => {
+    if (e.target.id === "overlay") closeModal();
+  });
+  $("#cities").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-act]");
+    if (btn) {
+      e.stopPropagation();
+      const index = Number(btn.dataset.index);
+      if (btn.dataset.act === "up") {
+        moveCity(index, -1);
+        renderSelection();
+      } else if (btn.dataset.act === "down") {
+        moveCity(index, 1);
+        renderSelection();
+      } else if (btn.dataset.act === "remove") {
+        selectCity(index);
+        renderSelection();
+        openRemoveConfirm();
+      }
+      return;
+    }
+    const li = e.target.closest(".city-item");
+    if (li) {
+      selectCity(Number(li.dataset.index));
+      renderSelection();
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    const channelOpen = state.channel !== null;
+    if (channelOpen) {
+      if (e.key === "Escape" || e.key === "c") { e.preventDefault(); closeChannel(); }
+      else if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); channelMove(1); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); channelMove(-1); }
+      return;
+    }
+    if (!$("#overlay").hidden) {
+      if (e.key === "Escape") { e.preventDefault(); closeModal(); return; }
+      if (modalKind === "remove") {
+        if (e.key === "y" || e.key === "Y") { e.preventDefault(); $("#rm-yes")?.click(); }
+        else if (e.key === "n" || e.key === "N") { e.preventDefault(); closeModal(); }
+      } else if (modalKind === "help" && e.key === "?") {
+        closeModal();
+      } else if (modalKind === "compare" && (e.key === "v" || e.key === "V")) {
+        closeModal();
+      }
+      return;
+    }
+    const tag = (e.target && e.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    switch (e.key) {
+      case "a": case "A": e.preventDefault(); openAddCity(); break;
+      case "d": case "D": e.preventDefault(); openRemoveConfirm(); break;
+      case "r": case "R": e.preventDefault(); actionRefresh(); break;
+      case "[": e.preventDefault(); if (state.config.cities.length) { moveCity(state.config.selected, -1); renderSelection(); } break;
+      case "]": e.preventDefault(); if (state.config.cities.length) { moveCity(state.config.selected, 1); renderSelection(); } break;
+      case "h": case "H": e.preventDefault(); toggleHourly(); break;
+      case "u": case "U": e.preventDefault(); toggleUnits(); break;
+      case "t": case "T": e.preventDefault(); cycleTheme(); break;
+      case "v": case "V": e.preventDefault(); openCompare(); break;
+      case "c": case "C": e.preventDefault(); openChannel(); break;
+      case "?": e.preventDefault(); openHelp(); break;
+      case "ArrowDown": e.preventDefault(); moveSelection(1); break;
+      case "ArrowUp": e.preventDefault(); moveSelection(-1); break;
+      default: break;
+    }
+  });
+}
+
+function boot() {
+  state.config = loadConfig();
+  applyTheme();
+  wireEvents();
+  renderSelection();
+  if (state.config.cities.length) actionRefresh();
+  setInterval(() => {
+    if (!document.hidden) actionRefresh();
+  }, state.config.refreshSeconds * 1000);
+}
+
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+else boot();

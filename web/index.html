@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en" data-theme="greenit">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weatui Web — open weather, no account</title>
+<meta name="description" content="Weatui Web: saved cities, current conditions, air quality, 7-day and hourly forecasts, compare, themes and The Channel. Powered by Open-Meteo with no API key.">
+<meta name="theme-color" content="#0C1F17">
+<link rel="canonical" href="https://mark44928.github.io/Weatui/web/">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../" title="Weatui home">
+    <span class="brand-mark" aria-hidden="true">☀</span>
+    <span class="brand-text">
+      <strong>WEATUI</strong>
+      <small>open weather, no account</small>
+    </span>
+  </a>
+  <nav class="actions" aria-label="Actions">
+    <button id="btn-add" class="primary" title="Add a city (a)">＋ Add city</button>
+    <button id="btn-refresh" title="Refresh now (r)">↻ Refresh</button>
+    <button id="btn-units" title="Celsius / Fahrenheit (u)">°C</button>
+    <button id="btn-theme" title="Cycle theme (t)">Theme</button>
+    <button id="btn-compare" title="Compare all cities (v)">▦ All cities</button>
+    <button id="btn-channel" title="The Channel (c)">📺 The Channel</button>
+    <button id="btn-help" title="Keyboard help (?)">?</button>
+  </nav>
+</header>
+
+<div class="shell">
+  <aside class="sidebar" aria-label="Saved cities">
+    <div class="section-head">
+      <h2>CITIES</h2>
+      <span class="count" id="city-count">0 / 24</span>
+    </div>
+    <ul class="city-list" id="cities"></ul>
+    <div class="empty-cities" id="empty-cities">
+      <p>No cities saved yet.</p>
+      <p>Press <kbd>a</kbd> to search Open-Meteo and add one.</p>
+    </div>
+    <div class="side-hint">
+      <p><kbd>a</kbd> add · <kbd>d</kbd> remove · <kbd>↑</kbd><kbd>↓</kbd> browse</p>
+      <p><kbd>[</kbd> <kbd>]</kbd> move · <kbd>h</kbd> hourly · <kbd>v</kbd> all</p>
+      <p><kbd>r</kbd> refresh · <kbd>u</kbd> units · <kbd>t</kbd> theme</p>
+      <p><kbd>c</kbd> The Channel · <kbd>?</kbd> help</p>
+    </div>
+  </aside>
+
+  <main class="details" id="details">
+    <div class="busy" id="busy" hidden>⟳ refreshing weather…</div>
+
+    <section class="panel current-panel" aria-labelledby="current-label">
+      <h2 class="section-label" id="current-label">CURRENT</h2>
+      <div id="current" class="current">
+        <p class="dim">Loading…</p>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="air-label">
+      <h2 class="section-label" id="air-label">AIR QUALITY</h2>
+      <div id="air" class="air dim">—</div>
+    </section>
+
+    <section class="panel" aria-labelledby="days-label">
+      <h2 class="section-label" id="days-label">NEXT 7 DAYS</h2>
+      <div class="table-wrap">
+        <table class="weather-table" id="days">
+          <thead>
+            <tr><th>Day</th><th>Sky</th><th>High</th><th>Low</th><th>Rain</th><th>UV</th><th>Sun</th></tr>
+          </thead>
+          <tbody id="days-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="hours-label">
+      <div class="section-head">
+        <h2 class="section-label" id="hours-label">NEXT HOURS</h2>
+        <button class="mini" id="btn-hourly" title="Toggle full 24-hour table (h)">h · full table</button>
+      </div>
+      <div id="hours-strip" class="hours-strip"></div>
+      <div class="table-wrap" id="hourly-wrap" hidden>
+        <table class="weather-table" id="hourly-table">
+          <thead>
+            <tr><th>Time</th><th>Sky</th><th>Temp</th><th>Rain</th></tr>
+          </thead>
+          <tbody id="hourly-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer class="statusbar" id="statusbar">No cities yet · press a to add one</footer>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="modal" id="modal" role="dialog" aria-modal="true"></div>
+</div>
+
+<div class="channel" id="channel" hidden>
+  <div class="channel-header" id="channel-header"></div>
+  <div class="channel-body" id="channel-body"></div>
+  <div class="channel-ldl" id="channel-ldl"></div>
+</div>
+
+<script src="app.js" defer></script>
+</body>
+</html>
