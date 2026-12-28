@@ -1,4 +1,9 @@
-.PHONY: check test
+.PHONY: check test web
+
+WEB_PORT ?= 8000
+
+web:
+	python3 -m weatui --web --port $(WEB_PORT)
 
 check:
 	ruff check .

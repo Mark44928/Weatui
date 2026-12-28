@@ -45,6 +45,24 @@ const state = {
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
+function isMobile() {
+  const mq = (q) => (typeof window.matchMedia === "function" ? window.matchMedia(q).matches : false);
+  const coarse = mq("(pointer: coarse)") || mq("(hover: none)");
+  const narrow = window.innerWidth <= 860;
+  const touch = (navigator.maxTouchPoints || 0) > 0 && window.innerWidth < 1024;
+  return coarse || narrow || touch;
+}
+
+function syncMobileFlag() {
+  const mobile = isMobile();
+  document.body.classList.toggle("is-mobile", mobile);
+  for (const btn of $$(".actions button")) {
+    if (!btn.dataset.title) btn.dataset.title = btn.title;
+    btn.title = mobile ? btn.dataset.title.replace(/\s*\([^)]*\)/, "") : btn.dataset.title;
+  }
+  return mobile;
+}
+
 function cityLabel(city) {
   const bits = [city.name];
   if (city.admin && city.admin.toLowerCase() !== city.name.toLowerCase()) bits.push(city.admin);
@@ -370,7 +388,11 @@ function setStatus(message) {
 function setFooter() {
   const city = selectedCity();
   if (!city) {
-    setStatus("No cities yet · press a to add one · © Open-Meteo.com (CC BY 4.0)");
+    setStatus(
+      isMobile()
+        ? "No cities yet · tap ＋ Add city · © Open-Meteo.com (CC BY 4.0)"
+        : "No cities yet · press a to add one · © Open-Meteo.com (CC BY 4.0)"
+    );
     return;
   }
   const updated = state.lastUpdate
@@ -406,6 +428,10 @@ function renderCities() {
       </span>
     </li>`;
   }).join("");
+  const activeEl = list.querySelector(".city-item.active");
+  if (activeEl && list.scrollWidth > list.clientWidth) {
+    activeEl.scrollIntoView({ block: "nearest", inline: "center" });
+  }
 }
 
 function clearForecastPanels() {
@@ -426,7 +452,9 @@ function renderSelection() {
   const current = $("#current");
   renderCities();
   if (!city) {
-    current.innerHTML = `<p class="dim">No cities saved yet.<br><br>Press <kbd>a</kbd> to search the Open-Meteo geocoder and add a city.<br>Current weather, air quality and forecasts will appear here.</p>`;
+    current.innerHTML = isMobile()
+      ? `<p class="dim">No cities saved yet.<br><br>Tap <strong>＋ Add city</strong> to search Open-Meteo and add a city.<br>Current weather, air quality and forecasts will appear here.</p>`
+      : `<p class="dim">No cities saved yet.<br><br>Press <kbd>a</kbd> to search the Open-Meteo geocoder and add a city.<br>Current weather, air quality and forecasts will appear here.</p>`;
     clearForecastPanels();
     setFooter();
     return;
@@ -436,10 +464,13 @@ function renderSelection() {
   const error = state.errors.get(key);
   if (!forecast) {
     if (error) {
+      const retryHint = isMobile()
+        ? "Check your connection, then tap <strong>↻ Refresh</strong> to retry."
+        : "Check your connection, then press <kbd>r</kbd> to retry.";
       current.innerHTML = `<p class="place">${esc(cityLabel(city))}</p>
         <p class="error-box">⚠ could not load the forecast</p>
         <p class="dim">${esc(error)}</p>
-        <p class="dim">Check your connection, then press <kbd>r</kbd> to retry.</p>`;
+        <p class="dim">${retryHint}</p>`;
     } else {
       current.innerHTML = `<p class="place">${esc(cityLabel(city))}</p><p class="dim">Loading forecast…</p>`;
     }
@@ -622,11 +653,13 @@ function openAddCity() {
   openModal(`
     <h2>ADD A CITY</h2>
     <div class="field">
-      <input id="city-input" type="text" maxlength="80" placeholder="City name, e.g. Tokyo" autocomplete="off">
+      <input id="city-input" type="text" maxlength="80" placeholder="City name, e.g. Tokyo" autocomplete="off" enterkeyhint="search" inputmode="search">
       <button id="city-search" class="primary">Search</button>
     </div>
     <p id="add-error" class="error-box" hidden></p>
-    <p class="dim">Enter to search · Esc to cancel</p>`, "add", (modal) => {
+    <div class="row"><button id="city-cancel">Cancel</button></div>
+    <p class="dim desktop-only">Enter to search · Esc to cancel</p>
+    <p class="dim mobile-only">Tap Search to find a city.</p>`, "add", (modal) => {
     const input = $("#city-input", modal);
     const errorEl = $("#add-error", modal);
     const go = async () => {
@@ -649,6 +682,7 @@ function openAddCity() {
       }
     };
     $("#city-search", modal).addEventListener("click", go);
+    $("#city-cancel", modal).addEventListener("click", closeModal);
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
@@ -665,13 +699,16 @@ function openCityPicker(cities) {
     <ul class="match-list">
       ${cities.map((city, i) => `<li><button data-i="${i}"><span>${esc(cityLabel(city))}</span><small>${city.latitude.toFixed(2)}, ${city.longitude.toFixed(2)}</small></button></li>`).join("")}
     </ul>
-    <p class="dim">Click or press Enter to add · Esc to cancel</p>`, "pick", (modal) => {
+    <div class="row"><button id="pick-cancel">Cancel</button></div>
+    <p class="dim desktop-only">Click or press Enter to add · Esc to cancel</p>
+    <p class="dim mobile-only">Tap a city to add it.</p>`, "pick", (modal) => {
     const buttons = $$(".match-list button", modal);
     buttons.forEach((btn) => btn.addEventListener("click", () => {
       const city = cities[Number(btn.dataset.i)];
       closeModal();
       addCityFlow(city);
     }));
+    $("#pick-cancel", modal).addEventListener("click", closeModal);
     buttons[0]?.focus();
   });
 }
@@ -693,7 +730,8 @@ function openRemoveConfirm() {
     <h2>REMOVE CITY?</h2>
     <p>${esc(cityLabel(city))}</p>
     <div class="row"><button id="rm-yes" class="danger">Remove</button><button id="rm-no">Keep</button></div>
-    <p class="dim">y remove · n / Esc keep</p>`, "remove", (modal) => {
+    <p class="dim desktop-only">y remove · n / Esc keep</p>
+    <p class="dim mobile-only">Tap Remove or Keep.</p>`, "remove", (modal) => {
     const remove = () => {
       const index = state.config.selected;
       closeModal();
@@ -732,12 +770,31 @@ function openCompare() {
       <thead><tr><th>City</th><th>Now</th><th>Sky</th><th>Feels</th><th>Humidity</th><th>Wind</th><th>Rain</th><th>AQI</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
-    <p class="dim">v / Esc close</p>`, "compare", (modal) => {
-    modal.querySelector("button")?.focus();
+    <div class="row"><button id="compare-close">Close</button></div>
+    <p class="dim desktop-only">v / Esc close</p>
+    <p class="dim mobile-only">Tap Close to return.</p>`, "compare", (modal) => {
+    $("#compare-close", modal).addEventListener("click", closeModal);
+    modal.querySelector("#compare-close")?.focus();
   });
 }
 
 function openHelp() {
+  if (isMobile()) {
+    const tips = [
+      ["Tap a city", "switch saved city"], ["Swipe left / right", "next or previous city"],
+      ["＋ Add city", "search and add a city"], ["↻ Refresh", "reload weather now"],
+      ["°C / °F", "switch units"], ["Theme", "cycle colour themes"],
+      ["▦ All cities", "compare saved cities"], ["📺 The Channel", "forecast broadcast mode"],
+      ["Swipe / controls", "change Channel segments · ✕ Close exits"],
+    ];
+    openModal(`
+      <h2>TOUCH GUIDE</h2>
+      <div class="help-grid">${tips.map(([k, d]) => `<span>${esc(k)}</span><span>${esc(d)}</span>`).join("")}</div>
+      <div class="row"><button id="help-close">Close</button></div>`, "help", (modal) => {
+      $("#help-close", modal).addEventListener("click", closeModal);
+    });
+    return;
+  }
   const items = [
     ["a", "add a city"], ["d", "remove the selected city"], ["↑ / ↓", "choose a saved city"],
     ["[ / ]", "move city up / down"], ["r", "refresh now"], ["h", "toggle full 24-hour table"],
@@ -762,7 +819,7 @@ function channelClock() {
 
 function openChannel() {
   if (!state.config.cities.length) {
-    setStatus("no saved cities yet — press a to add one");
+    setStatus(isMobile() ? "no saved cities yet — tap ＋ Add city" : "no saved cities yet — press a to add one");
     return;
   }
   const city = selectedCity();
@@ -776,7 +833,7 @@ function openChannel() {
     timers: [],
   };
   const el = $("#channel");
-  if (!$("#channel-hint")) {
+  if (!$("#channel-hint") && !isMobile()) {
     const hint = document.createElement("div");
     hint.className = "channel-hint";
     hint.id = "channel-hint";
@@ -928,6 +985,38 @@ function wireEvents() {
   $("#overlay").addEventListener("click", (e) => {
     if (e.target.id === "overlay") closeModal();
   });
+  $("#ch-prev").addEventListener("click", () => channelMove(-1));
+  $("#ch-next").addEventListener("click", () => channelMove(1));
+  $("#ch-close").addEventListener("click", closeChannel);
+  let touchStart = null;
+  document.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) return;
+    touchStart = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+      t: Date.now(),
+      target: e.target,
+    };
+  }, { passive: true });
+  document.addEventListener("touchend", (e) => {
+    if (!touchStart) return;
+    const start = touchStart;
+    touchStart = null;
+    const touch = e.changedTouches[0];
+    if (!touch) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    const dt = Date.now() - start.t;
+    if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.5 || dt > 650) return;
+    if (state.channel) {
+      channelMove(dx < 0 ? 1 : -1);
+      return;
+    }
+    if (!$("#overlay").hidden) return;
+    const target = start.target;
+    if (target && target.closest && target.closest("input, textarea, select, .city-list, .hours-strip, .table-wrap, .actions")) return;
+    moveSelection(dx < 0 ? 1 : -1);
+  }, { passive: true });
   $("#cities").addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-act]");
     if (btn) {
@@ -996,8 +1085,17 @@ function wireEvents() {
 function boot() {
   state.config = loadConfig();
   applyTheme();
+  syncMobileFlag();
   wireEvents();
   renderSelection();
+  let lastMobile = document.body.classList.contains("is-mobile");
+  window.addEventListener("resize", () => {
+    const mobile = syncMobileFlag();
+    if (mobile !== lastMobile) {
+      lastMobile = mobile;
+      renderSelection();
+    }
+  });
   if (state.config.cities.length) actionRefresh();
   setInterval(() => {
     if (!document.hidden) actionRefresh();

@@ -4,7 +4,7 @@
 [![Pages](https://github.com/Mark44928/Weatui/actions/workflows/pages.yml/badge.svg)](https://github.com/Mark44928/Weatui/actions/workflows/pages.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**Friendly terminal weather TUI powered by Open-Meteo — saved cities, current conditions, 7-day + hourly forecast. No API key.**
+**Friendly terminal weather TUI powered by Open-Meteo — saved cities, current conditions, 7-day + hourly forecast — plus a full browser app (Weatui Web). No API key.**
 
 Built with Python + Textual. Works on Termux and Linux.
 
@@ -35,6 +35,14 @@ cd Weatui
 bash install.sh
 weatui
 ```
+
+## Weatui Web
+
+The same weather app in your browser: saved cities, air quality, 7-day/hourly forecasts, compare table, 7 themes and The Channel broadcast mode.
+
+- Live: <https://mark44928.github.io/Weatui/>
+- Locally: `python3 -m weatui --web` (or `make web`) and open <http://127.0.0.1:8000/>
+  - `--port 8080`, `--host 0.0.0.0`, `--no-open` are supported
 
 ## Features
 

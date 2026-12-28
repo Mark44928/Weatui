@@ -19,6 +19,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--units", choices=UNITS, type=str.upper, help="set temperature units")
     parser.add_argument("--theme", choices=THEMES, help="set the interface theme")
     parser.add_argument("--list-themes", action="store_true", help="print available themes and exit")
+    parser.add_argument("--web", action="store_true", help="serve Weatui Web locally and open it in your browser")
+    parser.add_argument("--host", default="127.0.0.1", help="host for --web (default: 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8000, help="port for --web (default: 8000)")
+    parser.add_argument("--no-open", action="store_true", help="do not open a browser with --web")
     parser.add_argument("--tux", action="store_true", help="easter egg: a Tux dressed for the current weather")
     parser.add_argument("--city", metavar="NAME|INDEX", help="pick a saved city for --tux (name or 1-based index)")
     return parser
@@ -55,6 +59,10 @@ def tux_for_weather(code: int, is_day: bool, temp_c: float, units: str, city_lab
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.web:
+        from .web import serve_web
+
+        return serve_web(args.host, args.port, open_browser=not args.no_open)
     store = Store()
     if args.units:
         store.set_units(args.units)
