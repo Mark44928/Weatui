@@ -444,7 +444,7 @@ function clearForecastPanels() {
   $("#hours-strip").hidden = false;
   $("#hours-label").textContent = "NEXT HOURS";
   const btn = $("#btn-hourly");
-  if (btn) btn.textContent = "h · full table";
+  if (btn) btn.textContent = isMobile() ? "Full table" : "h · full table";
 }
 
 function renderSelection() {
@@ -558,23 +558,24 @@ function setHourlyVisibility(hasHours) {
   const strip = $("#hours-strip");
   const table = $("#hourly-wrap");
   const btn = $("#btn-hourly");
+  const mobile = isMobile();
   if (!hasHours) {
     label.textContent = "NEXT HOURS";
     strip.hidden = false;
     table.hidden = true;
-    btn.textContent = "h · full table";
+    btn.textContent = mobile ? "Full table" : "h · full table";
     return;
   }
   if (state.hourlyMode) {
-    label.textContent = "NEXT 24 HOURS  ·  h to collapse";
+    label.textContent = mobile ? "NEXT 24 HOURS" : "NEXT 24 HOURS  ·  h to collapse";
     strip.hidden = true;
     table.hidden = false;
-    btn.textContent = "h · collapse";
+    btn.textContent = mobile ? "Collapse" : "h · collapse";
   } else {
-    label.textContent = "NEXT HOURS  ·  h for full table";
+    label.textContent = mobile ? "NEXT HOURS" : "NEXT HOURS  ·  h for full table";
     strip.hidden = false;
     table.hidden = true;
-    btn.textContent = "h · full table";
+    btn.textContent = mobile ? "Full table" : "h · full table";
   }
 }
 
@@ -812,6 +813,141 @@ function openHelp() {
 
 // ── The Channel ──────────────────────────────────────────────────────────
 const CHANNEL_SEGMENTS = ["NOW", "7-DAY OUTLOOK", "HOURLY FORECAST", "LOCAL FORECAST"];
+let channelMusic = null;
+const CHANNEL_CHORDS = [
+  { bass: 38, notes: [53, 57, 60, 64] },
+  { bass: 43, notes: [53, 59, 64, 65] },
+  { bass: 36, notes: [52, 55, 59, 62] },
+  { bass: 45, notes: [48, 52, 55, 59] },
+];
+const CHANNEL_MELODY = "69 72 74 72 69 67 65 -1 67 71 74 72 71 69 67 -1 64 67 71 74 72 71 67 -1 69 72 76 74 72 69 67 -1 77 76 74 72 69 72 74 -1 74 71 69 67 69 71 74 -1 76 74 72 71 67 71 72 -1 69 67 64 67 69 72 69 -1".split(" ").map(Number);
+function channelTone(ctx, dest, midi, t, dur, vol, type, cut, vib) {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = type || "sine";
+  o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+  let out = o;
+  if (cut) {
+    const f = ctx.createBiquadFilter();
+    f.type = "lowpass";
+    f.frequency.value = cut;
+    o.connect(f);
+    out = f;
+  }
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.03);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  if (vib) {
+    const lfo = ctx.createOscillator();
+    const lg = ctx.createGain();
+    lfo.frequency.value = 5.1;
+    lg.gain.value = 3.5;
+    lfo.connect(lg);
+    lg.connect(o.frequency);
+    lfo.start(t);
+    lfo.stop(t + dur);
+  }
+  out.connect(g);
+  g.connect(dest);
+  o.start(t);
+  o.stop(t + dur + 0.05);
+}
+function channelPerc(ctx, dest, buf, t, dur, vol, hp) {
+  const s = ctx.createBufferSource();
+  const f = ctx.createBiquadFilter();
+  const g = ctx.createGain();
+  s.buffer = buf;
+  f.type = "highpass";
+  f.frequency.value = hp;
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f);
+  f.connect(g);
+  g.connect(dest);
+  s.start(t);
+  s.stop(t + dur + 0.02);
+}
+function startChannelMusic() {
+  if (channelMusic) return;
+  const Ctor = window.AudioContext || window.webkitAudioContext;
+  if (!Ctor) return;
+  let ctx;
+  try { ctx = new Ctor(); } catch { return; }
+  const master = ctx.createGain();
+  master.gain.value = 0;
+  master.connect(ctx.destination);
+  master.gain.linearRampToValueAtTime(0.16, ctx.currentTime + 1.4);
+  const noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.5), ctx.sampleRate);
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+  const m = { ctx, master, noise, step: 0, next: ctx.currentTime + 0.12, muted: false };
+  m.timer = setInterval(() => {
+    const now = ctx.currentTime;
+    if (m.next < now - 0.5) m.next = now + 0.08;
+    while (m.next < now + 0.3) {
+      const step = m.step++ % 64;
+      const i = step % 8;
+      const ch = CHANNEL_CHORDS[(step >> 3) % 4];
+      const t = m.next;
+      if (i === 0 || i === 4) {
+        for (const n of ch.notes) {
+          channelTone(ctx, master, n, t, 1.75, 0.011, "sine");
+          channelTone(ctx, master, n + 12, t, 1.25, 0.004, "triangle");
+        }
+      }
+      const bass = ch.bass + (i === 2 ? 7 : i === 6 ? 12 : 0);
+      channelTone(ctx, master, bass, t, 0.48, 0.05, "triangle");
+      const mel = CHANNEL_MELODY[step];
+      if (mel > 0) channelTone(ctx, master, mel, t, 0.34, 0.03, "sawtooth", 1250, true);
+      if (i === 3 || i === 7) channelTone(ctx, master, ch.notes[(i + step) % ch.notes.length] + 24, t, 0.28, 0.007, "sine");
+      if (i === 0 || i === 4) {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = "sine";
+        o.frequency.setValueAtTime(125, t);
+        o.frequency.exponentialRampToValueAtTime(45, t + 0.16);
+        g.gain.setValueAtTime(0.035, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+        o.connect(g);
+        g.connect(master);
+        o.start(t);
+        o.stop(t + 0.22);
+      }
+      if (i === 2 || i === 6) channelPerc(ctx, master, noise, t, 0.12, 0.018, 2400);
+      if (i % 2 === 1) channelPerc(ctx, master, noise, t, 0.05, 0.012, 7000);
+      m.next += 0.43;
+    }
+  }, 120);
+  channelMusic = m;
+  syncChannelMusicButton();
+}
+function stopChannelMusic() {
+  if (!channelMusic) return;
+  const m = channelMusic;
+  channelMusic = null;
+  clearInterval(m.timer);
+  try {
+    m.master.gain.cancelScheduledValues(m.ctx.currentTime);
+    m.master.gain.setTargetAtTime(0, m.ctx.currentTime, 0.08);
+  } catch { /* ignore */ }
+  setTimeout(() => { try { m.ctx.close(); } catch { /* ignore */ } }, 400);
+}
+function syncChannelMusicButton() {
+  const b = $("#ch-mute");
+  if (!b) return;
+  const muted = !channelMusic || channelMusic.muted;
+  b.textContent = muted ? "🔇 Music" : "🔊 Music";
+  b.setAttribute("aria-pressed", muted ? "true" : "false");
+}
+function toggleChannelMusic() {
+  if (!channelMusic) return;
+  channelMusic.muted = !channelMusic.muted;
+  const g = channelMusic.master.gain;
+  const t = channelMusic.ctx.currentTime;
+  g.cancelScheduledValues(t);
+  g.setTargetAtTime(channelMusic.muted ? 0 : 0.16, t, 0.06);
+  syncChannelMusicButton();
+}
 
 function channelClock() {
   return new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
@@ -841,6 +977,7 @@ function openChannel() {
     el.appendChild(hint);
   }
   el.hidden = false;
+  startChannelMusic();
   renderChannel();
   state.channel.timers.push(setInterval(() => channelMove(1), 5000));
   state.channel.timers.push(setInterval(() => paintChannelLdl(), 30000));
@@ -851,6 +988,8 @@ function closeChannel() {
     for (const t of state.channel.timers) clearInterval(t);
     state.channel = null;
   }
+  stopChannelMusic();
+  syncChannelMusicButton();
   $("#channel").hidden = true;
 }
 
@@ -985,6 +1124,7 @@ function wireEvents() {
   $("#overlay").addEventListener("click", (e) => {
     if (e.target.id === "overlay") closeModal();
   });
+  $("#ch-mute").addEventListener("click", toggleChannelMusic);
   $("#ch-prev").addEventListener("click", () => channelMove(-1));
   $("#ch-next").addEventListener("click", () => channelMove(1));
   $("#ch-close").addEventListener("click", closeChannel);

@@ -43,7 +43,8 @@
     <ul class="city-list" id="cities"></ul>
     <div class="empty-cities" id="empty-cities">
       <p>No cities saved yet.</p>
-      <p>Press <kbd>a</kbd> to search Open-Meteo and add one.</p>
+      <p class="desktop-only">Press <kbd>a</kbd> to search Open-Meteo and add one.</p>
+      <p class="mobile-only">Tap <strong>＋ Add city</strong> to search Open-Meteo and add one.</p>
     </div>
     <div class="side-hint">
       <p><kbd>a</kbd> add · <kbd>d</kbd> remove · <kbd>↑</kbd><kbd>↓</kbd> browse</p>
@@ -83,7 +84,7 @@
     <section class="panel" aria-labelledby="hours-label">
       <div class="section-head">
         <h2 class="section-label" id="hours-label">NEXT HOURS</h2>
-        <button class="mini" id="btn-hourly" title="Toggle full 24-hour table (h)">h · full table</button>
+        <button class="mini" id="btn-hourly" title="Toggle full 24-hour table">Full table</button>
       </div>
       <div id="hours-strip" class="hours-strip"></div>
       <div class="table-wrap" id="hourly-wrap" hidden>
@@ -109,6 +110,7 @@
   <div class="channel-body" id="channel-body"></div>
   <div class="channel-ldl" id="channel-ldl"></div>
   <div class="channel-controls" id="channel-controls">
+    <button id="ch-mute" title="Toggle The Channel music" aria-label="Toggle The Channel music" aria-pressed="false">🔊 Music</button>
     <button id="ch-prev" title="Previous segment" aria-label="Previous segment">‹</button>
     <button id="ch-next" title="Next segment" aria-label="Next segment">›</button>
     <button id="ch-close" class="ch-close" title="Close The Channel" aria-label="Close The Channel">✕ Close</button>

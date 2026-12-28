@@ -347,6 +347,8 @@ kbd {
 .is-mobile .desktop-only { display: none !important; }
 .is-mobile p.mobile-only { display: block; }
 .is-mobile .channel-hint { display: none; }
+.is-mobile .side-hint { display: none !important; }
+.is-mobile kbd { display: none; }
 
 @media (max-width: 860px) {
   .topbar {
