@@ -815,13 +815,28 @@ function openHelp() {
 const CHANNEL_SEGMENTS = ["NOW", "7-DAY OUTLOOK", "HOURLY FORECAST", "LOCAL FORECAST"];
 let channelMusic = null;
 const CHANNEL_CHORDS = [
-  { bass: 38, notes: [53, 57, 60, 64] },
-  { bass: 43, notes: [53, 59, 64, 65] },
-  { bass: 36, notes: [52, 55, 59, 62] },
-  { bass: 45, notes: [48, 52, 55, 59] },
+  { bass: 38, notes: [50, 53, 57, 60, 64] },
+  { bass: 43, notes: [53, 59, 60, 64, 69] },
+  { bass: 36, notes: [52, 55, 59, 62, 64] },
+  { bass: 45, notes: [48, 52, 55, 59, 60] },
+  { bass: 38, notes: [50, 53, 57, 60, 64] },
+  { bass: 43, notes: [53, 57, 59, 64, 69] },
+  { bass: 41, notes: [53, 57, 60, 64, 67] },
+  { bass: 40, notes: [52, 56, 59, 62, 67] },
 ];
-const CHANNEL_MELODY = "69 72 74 72 69 67 65 -1 67 71 74 72 71 69 67 -1 64 67 71 74 72 71 67 -1 69 72 76 74 72 69 67 -1 77 76 74 72 69 72 74 -1 74 71 69 67 69 71 74 -1 76 74 72 71 67 71 72 -1 69 67 64 67 69 72 69 -1".split(" ").map(Number);
-function channelTone(ctx, dest, midi, t, dur, vol, type, cut, vib) {
+const CHANNEL_MELODY = "69 72 74 72 69 -1 67 65 67 71 74 72 71 -1 69 67 64 67 71 74 76 -1 74 71 69 72 76 74 72 -1 69 67 77 76 74 72 69 72 74 -1 74 71 69 67 69 71 74 77 76 74 72 71 69 -1 72 71 68 67 64 67 71 74 -1".split(" ").map(Number);
+function channelReverb(ctx, seconds, decay) {
+  const len = Math.floor(ctx.sampleRate * seconds);
+  const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+  }
+  const conv = ctx.createConvolver();
+  conv.buffer = buf;
+  return conv;
+}
+function channelTone(ctx, dest, midi, t, dur, vol, type, cut, vib, rev) {
   const o = ctx.createOscillator();
   const g = ctx.createGain();
   o.type = type || "sine";
@@ -835,13 +850,13 @@ function channelTone(ctx, dest, midi, t, dur, vol, type, cut, vib) {
     out = f;
   }
   g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(vol, t + 0.03);
+  g.gain.linearRampToValueAtTime(vol, t + 0.035);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   if (vib) {
     const lfo = ctx.createOscillator();
     const lg = ctx.createGain();
-    lfo.frequency.value = 5.1;
-    lg.gain.value = 3.5;
+    lfo.frequency.value = 5.2;
+    lg.gain.value = 4.2;
     lfo.connect(lg);
     lg.connect(o.frequency);
     lfo.start(t);
@@ -849,10 +864,57 @@ function channelTone(ctx, dest, midi, t, dur, vol, type, cut, vib) {
   }
   out.connect(g);
   g.connect(dest);
+  if (rev) g.connect(rev);
   o.start(t);
   o.stop(t + dur + 0.05);
 }
-function channelPerc(ctx, dest, buf, t, dur, vol, hp) {
+function channelPad(ctx, dest, rev, note, t, dur, vol) {
+  for (const det of [-7, 7]) {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    const f = ctx.createBiquadFilter();
+    o.type = "sawtooth";
+    o.frequency.value = 440 * Math.pow(2, (note - 69) / 12);
+    o.detune.value = det;
+    f.type = "lowpass";
+    f.frequency.value = 780;
+    f.Q.value = 0.7;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.55);
+    g.gain.setTargetAtTime(0, t + dur - 0.5, 0.45);
+    o.connect(f);
+    f.connect(g);
+    g.connect(dest);
+    if (rev) g.connect(rev);
+    o.start(t);
+    o.stop(t + dur + 0.9);
+  }
+}
+function channelBass(ctx, dest, midi, t, dur, vol) {
+  const o = ctx.createOscillator();
+  const o2 = ctx.createOscillator();
+  const f = ctx.createBiquadFilter();
+  const g = ctx.createGain();
+  o.type = "triangle";
+  o2.type = "sine";
+  o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+  o2.frequency.value = o.frequency.value / 2;
+  f.type = "lowpass";
+  f.frequency.setValueAtTime(700, t);
+  f.frequency.exponentialRampToValueAtTime(170, t + dur * 0.7);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(f);
+  o2.connect(f);
+  f.connect(g);
+  g.connect(dest);
+  o.start(t);
+  o2.start(t);
+  o.stop(t + dur + 0.03);
+  o2.stop(t + dur + 0.03);
+}
+function channelPerc(ctx, dest, buf, t, dur, vol, hp, rev) {
   const s = ctx.createBufferSource();
   const f = ctx.createBiquadFilter();
   const g = ctx.createGain();
@@ -864,6 +926,7 @@ function channelPerc(ctx, dest, buf, t, dur, vol, hp) {
   s.connect(f);
   f.connect(g);
   g.connect(dest);
+  if (rev) g.connect(rev);
   s.start(t);
   s.stop(t + dur + 0.02);
 }
@@ -875,47 +938,116 @@ function startChannelMusic() {
   try { ctx = new Ctor(); } catch { return; }
   const master = ctx.createGain();
   master.gain.value = 0;
-  master.connect(ctx.destination);
-  master.gain.linearRampToValueAtTime(0.16, ctx.currentTime + 1.4);
-  const noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.5), ctx.sampleRate);
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -20;
+  comp.ratio.value = 3;
+  comp.attack.value = 0.02;
+  comp.release.value = 0.35;
+  comp.connect(ctx.destination);
+  master.connect(comp);
+  master.gain.linearRampToValueAtTime(0.17, ctx.currentTime + 1.8);
+  const reverb = channelReverb(ctx, 2.1, 2.4);
+  const wet = ctx.createGain();
+  wet.gain.value = 0.22;
+  reverb.connect(wet);
+  wet.connect(master);
+  const delay = ctx.createDelay(1);
+  delay.delayTime.value = 0.43;
+  const fb = ctx.createGain();
+  fb.gain.value = 0.24;
+  delay.connect(fb);
+  fb.connect(delay);
+  const dwet = ctx.createGain();
+  dwet.gain.value = 0.16;
+  delay.connect(dwet);
+  dwet.connect(master);
+  const noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.6), ctx.sampleRate);
   const data = noise.getChannelData(0);
   for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
-  const m = { ctx, master, noise, step: 0, next: ctx.currentTime + 0.12, muted: false };
+  const amb = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 3), ctx.sampleRate);
+  const ad = amb.getChannelData(0);
+  let brown = 0;
+  for (let i = 0; i < ad.length; i++) {
+    brown = (brown + (Math.random() * 2 - 1) * 0.06) * 0.996;
+    ad[i] = brown * 3.2;
+  }
+  const ambSrc = ctx.createBufferSource();
+  const ambF = ctx.createBiquadFilter();
+  const ambG = ctx.createGain();
+  const ambLfo = ctx.createOscillator();
+  const ambLg = ctx.createGain();
+  ambSrc.buffer = amb;
+  ambSrc.loop = true;
+  ambF.type = "lowpass";
+  ambF.frequency.value = 620;
+  ambG.gain.value = 0.018;
+  ambLfo.frequency.value = 0.09;
+  ambLg.gain.value = 0.011;
+  ambLfo.connect(ambLg);
+  ambLg.connect(ambG.gain);
+  ambSrc.connect(ambF);
+  ambF.connect(ambG);
+  ambG.connect(master);
+  ambSrc.start();
+  ambLfo.start();
+  const m = { ctx, master, noise, reverb, delay, step: 0, next: ctx.currentTime + 0.25, muted: false };
   m.timer = setInterval(() => {
     const now = ctx.currentTime;
-    if (m.next < now - 0.5) m.next = now + 0.08;
-    while (m.next < now + 0.3) {
+    if (m.next < now - 0.5) m.next = now + 0.1;
+    while (m.next < now + 0.35) {
       const step = m.step++ % 64;
       const i = step % 8;
-      const ch = CHANNEL_CHORDS[(step >> 3) % 4];
+      const bar = step >> 3;
+      const ch = CHANNEL_CHORDS[bar % CHANNEL_CHORDS.length];
       const t = m.next;
-      if (i === 0 || i === 4) {
+      if (i === 0) {
         for (const n of ch.notes) {
-          channelTone(ctx, master, n, t, 1.75, 0.011, "sine");
-          channelTone(ctx, master, n + 12, t, 1.25, 0.004, "triangle");
+          channelTone(ctx, master, n, t, 2.6, 0.009, "sine", null, false, reverb);
+          channelTone(ctx, master, n + 12, t + 0.04, 1.5, 0.003, "triangle", null, false, reverb);
         }
+        channelPad(ctx, master, reverb, ch.notes[1], t, 3.0, 0.0055);
+        channelPad(ctx, master, reverb, ch.notes[3], t, 3.0, 0.0045);
       }
-      const bass = ch.bass + (i === 2 ? 7 : i === 6 ? 12 : 0);
-      channelTone(ctx, master, bass, t, 0.48, 0.05, "triangle");
+      if (i === 4) {
+        for (const n of ch.notes.slice(1, 4)) channelTone(ctx, master, n + 12, t, 0.9, 0.0045, "sine", null, false, reverb);
+      }
+      if (i === 0 || i === 3 || i === 5 || i === 7) {
+        const jump = i === 0 ? 0 : i === 3 ? 7 : i === 5 ? 12 : 7;
+        channelBass(ctx, master, ch.bass + jump, t, i === 0 ? 0.65 : 0.36, 0.05);
+      }
+      if (i === 2 || i === 6) {
+        const m2 = CHANNEL_MELODY[step];
+        if (m2 > 0) channelTone(ctx, master, m2, t, 0.5, 0.026, "sawtooth", 1120, true, reverb);
+      }
       const mel = CHANNEL_MELODY[step];
-      if (mel > 0) channelTone(ctx, master, mel, t, 0.34, 0.03, "sawtooth", 1250, true);
-      if (i === 3 || i === 7) channelTone(ctx, master, ch.notes[(i + step) % ch.notes.length] + 24, t, 0.28, 0.007, "sine");
+      if (mel > 0) {
+        channelTone(ctx, master, mel, t, 0.36, 0.021, "sawtooth", 1350, true, reverb);
+        channelTone(ctx, master, mel - 12, t, 0.34, 0.006, "triangle", 900, false, reverb);
+      }
+      if (i === 3 || i === 7) {
+        const chime = [84, 86, 88, 91, 93, 96][(step + bar) % 6];
+        channelTone(ctx, master, chime, t, 0.7, 0.004, "sine", null, false, reverb);
+      }
       if (i === 0 || i === 4) {
         const o = ctx.createOscillator();
         const g = ctx.createGain();
         o.type = "sine";
-        o.frequency.setValueAtTime(125, t);
-        o.frequency.exponentialRampToValueAtTime(45, t + 0.16);
-        g.gain.setValueAtTime(0.035, t);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+        o.frequency.setValueAtTime(118, t);
+        o.frequency.exponentialRampToValueAtTime(43, t + 0.18);
+        g.gain.setValueAtTime(0.032, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
         o.connect(g);
         g.connect(master);
         o.start(t);
-        o.stop(t + 0.22);
+        o.stop(t + 0.24);
       }
-      if (i === 2 || i === 6) channelPerc(ctx, master, noise, t, 0.12, 0.018, 2400);
-      if (i % 2 === 1) channelPerc(ctx, master, noise, t, 0.05, 0.012, 7000);
-      m.next += 0.43;
+      if (i === 2 || i === 6) {
+        channelPerc(ctx, master, noise, t, 0.15, 0.016, 2200, reverb);
+        channelPerc(ctx, master, noise, t, 0.04, 0.008, 6500);
+      }
+      if (i % 2 === 1) channelPerc(ctx, master, noise, t, 0.05, 0.007, 7800);
+      if (i === 7 && bar % 2 === 1) channelTone(ctx, master, CHANNEL_MELODY[step] - 5 || 64, t, 0.22, 0.012, "sawtooth", 1200, true, delay);
+      m.next += 0.46;
     }
   }, 120);
   channelMusic = m;
