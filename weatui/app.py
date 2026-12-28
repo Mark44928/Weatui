@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from datetime import datetime
 
 from rich.text import Text
@@ -155,6 +156,194 @@ class ConfirmRemoveScreen(ModalScreen[bool]):
         self.dismiss(False)
 
 
+class ChannelScreen(ModalScreen[None]):
+    """Nostalgic The Weather Channel-style broadcast mode."""
+
+    BINDINGS = [
+        Binding("escape", "close", "Close"),
+        Binding("c", "close", "Close"),
+        Binding("right", "next_segment", "Next"),
+        Binding("left", "prev_segment", "Back"),
+        Binding("space", "next_segment", "Next"),
+    ]
+    SEGMENT_SECONDS = 5
+    SEGMENTS = ("NOW", "7-DAY OUTLOOK", "HOURLY FORECAST", "LOCAL FORECAST")
+
+    def __init__(self, city: City, forecast: Forecast | None, air: Air | None, units: str) -> None:
+        super().__init__()
+        self.city = city
+        self.forecast = forecast
+        self.air = air
+        self.units = units
+        self.segment = 0
+        self._tick = 0
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="channel"):
+            yield Static(id="channel-header")
+            yield Static(id="channel-body")
+            yield Static(id="channel-ldl")
+
+    def on_mount(self) -> None:
+        self._render_all()
+        self.set_interval(1.0, self._paint_header)
+        self.set_interval(0.35, self._paint_ldl)
+        self.set_interval(self.SEGMENT_SECONDS, self.action_next_segment)
+
+    def action_close(self) -> None:
+        self.dismiss()
+
+    def action_next_segment(self) -> None:
+        self.segment = (self.segment + 1) % len(self.SEGMENTS)
+        self._render_all()
+
+    def action_prev_segment(self) -> None:
+        self.segment = (self.segment - 1) % len(self.SEGMENTS)
+        self._render_all()
+
+    def _clock(self) -> str:
+        return datetime.now().strftime("%I:%M %p").lstrip("0")
+
+    def _screen_width(self) -> int:
+        # self.size can still be 0 during on_mount before the first layout.
+        return self.app.size.width or self.size.width or 100
+
+    def _paint_header(self) -> None:
+        title = self.SEGMENTS[self.segment] if self.forecast else "STAND BY"
+        text = Text()
+        if self._screen_width() >= 66:
+            text.append(" THE WEATHER CHANNEL ", style="bold #FFD24A on #003B8E")
+            text.append(" WEATUI ", style="bold #001A4D on #FF9F1C")
+            text.append(f"  LOCAL ON THE 8s  ·  {title} ", style="bold #FFFFFF on #003B8E")
+        else:
+            text.append(" WEATHER CHANNEL ", style="bold #FFD24A on #003B8E")
+            text.append(f" {title} ", style="bold #001A4D on #FF9F1C")
+        with contextlib.suppress(NoMatches):
+            self.query_one("#channel-header", Static).update(text)
+
+    def _paint_ldl(self) -> None:
+        try:
+            widget = self.query_one("#channel-ldl", Static)
+        except NoMatches:
+            return
+        f = self.forecast
+        if f is None:
+            base = f"LDL  ·  {self.city.label}  ·  FORECAST DATA TEMPORARILY UNAVAILABLE  ·  STAND BY"
+            widget.update(Text(f" {base}", style="#FFE08A"))
+            return
+        base = (
+            f"LDL  ·  {self.city.label}  ·  NOW {format_temp(f.temperature_c, self.units)} "
+            f"{weather_text(f.code)}  ·  FEELS {format_temp(f.feels_like_c, self.units)}  "
+            f"·  HUMIDITY {f.humidity}%  ·  WIND {format_wind(f.wind_kmh, self.units)} "
+            f"{wind_direction(f.wind_direction)}  ·  {self._clock()}  ·  "
+        )
+        self._tick += 1
+        run = base + "***   " + base
+        # Use the widget's own content width: the old screen-width estimate
+        # overshot the padded LDL box, wrapping the ticker onto extra rows and
+        # pushing the bottom bar out of the Channel layout.
+        box_w = widget.size.width or (self._screen_width() - 6)
+        width = max(12, box_w - 1)
+        offset = (self._tick - 1) % max(1, len(base) + 6)
+        widget.update(Text(" " + run[offset : offset + width], style="#FFE08A"))
+
+    def _render_all(self) -> None:
+        self._paint_header()
+        self._paint_ldl()
+        try:
+            body = self.query_one("#channel-body", Static)
+        except NoMatches:
+            return
+        body.update(self._segment_text())
+
+    def _segment_text(self) -> Text:
+        f = self.forecast
+        t = Text()
+        if f is None:
+            t.append("\n  STAND BY\n\n", style="bold #FFD24A")
+            t.append("  The Local Forecast is temporarily unavailable.\n", style="#FFFFFF")
+            t.append("  Tune back after the next refresh.\n", style="dim #BFD7FF")
+            return t
+        if self.segment == 0:
+            t.append(f"\n  LOCAL FORECAST FOR {self.city.label.upper()}\n\n", style="bold #FFD24A")
+            t.append(f"  {format_temp(f.temperature_c, self.units)}\n", style="bold #FFFFFF")
+            t.append(
+                f"  {weather_icon(f.code, f.is_day)}  {weather_text(f.code)}\n\n",
+                style="bold #8FD3FF",
+            )
+            t.append(
+                f"  FEELS LIKE {format_temp(f.feels_like_c, self.units)}   "
+                f"HUMIDITY {f.humidity}%   "
+                f"WIND {format_wind(f.wind_kmh, self.units)} {wind_direction(f.wind_direction)}\n",
+                style="#FFFFFF",
+            )
+            t.append(
+                f"  UV INDEX {f.uv:.0f}   RAIN {format_rain(f.precipitation_mm, self.units)}\n",
+                style="#FFFFFF",
+            )
+            if self.air is not None:
+                t.append(
+                    f"  AIR QUALITY  AQI {self.air.aqi}  {aqi_label(self.air.aqi)}\n",
+                    style="#B9F06A",
+                )
+            return t
+        if self.segment == 1:
+            t.append(f"\n  7-DAY OUTLOOK  ·  {self.city.label.upper()}\n\n", style="bold #FFD24A")
+            if not f.days:
+                t.append("  OUTLOOK UNAVAILABLE\n", style="dim #BFD7FF")
+                return t
+            t.append("  DAY      SKY                 HIGH     LOW    RAIN    UV\n", style="bold #8FD3FF")
+            for day in f.days:
+                try:
+                    label = datetime.fromisoformat(day.date).strftime("%a").upper()
+                except ValueError:
+                    label = day.date[5:10]
+                t.append(
+                    f"  {label:<6}  {weather_icon(day.code)} {weather_text(day.code):<16}  "
+                    f"{format_temp(day.high_c, self.units):>6}  {format_temp(day.low_c, self.units):>6}  "
+                    f"{day.precipitation_chance:>3}%   {day.uv:>2.0f}\n",
+                    style="#FFFFFF",
+                )
+            return t
+        if self.segment == 2:
+            t.append(f"\n  HOURLY FORECAST  ·  {self.city.label.upper()}\n\n", style="bold #FFD24A")
+            if not f.hours:
+                t.append("  HOURLY DATA UNAVAILABLE\n", style="dim #BFD7FF")
+                return t
+            for hour in f.hours[:12]:
+                t.append(
+                    f"  {hour.time[-5:]}   {weather_icon(hour.code)} {weather_text(hour.code):<18} "
+                    f"{format_temp(hour.temperature_c, self.units):>6}   "
+                    f"PRECIP {hour.precipitation_chance:>3}%\n",
+                    style="#FFFFFF",
+                )
+            return t
+        t.append(f"\n  LOCAL FORECAST DISCUSSION  ·  {self.city.label.upper()}\n\n", style="bold #FFD24A")
+        if f.days:
+            today = f.days[0]
+            t.append(
+                f"  TODAY: {weather_icon(today.code)} {weather_text(today.code)}, high "
+                f"{format_temp(today.high_c, self.units)}, low {format_temp(today.low_c, self.units)}, "
+                f"chance of precipitation {today.precipitation_chance}%.\n",
+                style="#FFFFFF",
+            )
+            t.append(
+                f"  SUNRISE {today.sunrise}   SUNSET {today.sunset}   UV INDEX {today.uv:.0f}\n\n",
+                style="#8FD3FF",
+            )
+        t.append(
+            f"  RIGHT NOW: {weather_icon(f.code, f.is_day)} {weather_text(f.code)} "
+            f"at {format_temp(f.temperature_c, self.units)}.\n",
+            style="#FFFFFF",
+        )
+        t.append(
+            "  Stay tuned for your complete local forecast, and count on Weatui for\n"
+            "  weather you can rely on, any time of day.\n",
+            style="dim #BFD7FF",
+        )
+        return t
+
+
 class WeatuiApp(App[None]):
     CSS_PATH = "styles.tcss"
     TITLE = "Weatui"
@@ -169,6 +358,7 @@ class WeatuiApp(App[None]):
         Binding("u", "toggle_units", "Units"),
         Binding("t", "cycle_theme", "Theme"),
         Binding("v", "compare", "All cities"),
+        Binding("c", "channel", "The Channel"),
         Binding("question_mark", "help", "Help", key_display="?"),
         Binding("q", "quit", "Quit"),
     ]
@@ -197,7 +387,7 @@ class WeatuiApp(App[None]):
                         "a add  d remove  ↑↓ browse\n"
                         "[ ] move  h hourly  v all\n"
                         "r refresh  u units  t theme\n"
-                        "? help",
+                        "c The Channel  ? help",
                         id="side-hint",
                     )
                 with VerticalScroll(id="details"):
@@ -520,6 +710,16 @@ class WeatuiApp(App[None]):
             self.push_screen(CompareScreen(rows))
         else:
             self._set_status("no saved cities yet")
+
+    def action_channel(self) -> None:
+        if not self.store.config.cities:
+            self._set_status("no saved cities yet — press a to add one")
+            return
+        city = self.store.config.cities[self.store.config.selected]
+        key = (city.latitude, city.longitude)
+        self.push_screen(
+            ChannelScreen(city, self.forecasts.get(key), self.air.get(key), self.store.config.units)
+        )
 
     def action_add_city(self) -> None:
         self.push_screen(AddCityScreen(), self._lookup_city)

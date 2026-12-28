@@ -5,7 +5,7 @@ from pathlib import Path
 from textual.widgets import DataTable, ListView, Static
 
 import weatui.app as app_module
-from weatui.app import CityPickerScreen, CompareScreen, HelpScreen, WeatuiApp
+from weatui.app import ChannelScreen, CityPickerScreen, CompareScreen, HelpScreen, WeatuiApp
 from weatui.store import Store
 from weatui.weather import Air, City, Forecast, Hour, WeatherError
 
@@ -309,3 +309,41 @@ async def test_resize_marks_base_screen_narrow_with_modal_open(tmp_path: Path) -
         await pilot.resize_terminal(100, 30)
         await pilot.pause()
         assert not base.has_class("narrow")
+
+
+async def test_channel_mode_opens_and_cycles_segments(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app_module, "fetch_forecast", fake_forecast)
+    monkeypatch.setattr(app_module, "fetch_air_quality", fake_air)
+    app = WeatuiApp(store=Store(tmp_path / "config.json"))
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause()
+        app._add_city(City("Manila", "Metro Manila", "Philippines", 14.5995, 120.9842))
+        await pilot.pause(0.1)
+        app.action_channel()
+        await pilot.pause()
+        assert isinstance(app.screen, ChannelScreen)
+        header = app.screen.query_one("#channel-header", Static)
+        body = app.screen.query_one("#channel-body", Static)
+        assert "LOCAL ON THE 8s" in str(header.render())
+        assert "NOW" in str(header.render())
+        assert "MANILA" in str(body.render())
+        app.screen.action_next_segment()
+        assert "7-DAY OUTLOOK" in str(header.render())
+        app.screen.action_next_segment()
+        assert "HOURLY FORECAST" in str(header.render())
+        app.screen.action_next_segment()
+        assert "LOCAL FORECAST" in str(header.render())
+        app.screen.action_next_segment()
+        assert "NOW" in str(header.render())
+        await pilot.press("escape")
+        await pilot.pause()
+        assert not isinstance(app.screen, ChannelScreen)
+
+
+async def test_channel_mode_without_city_sets_status(tmp_path: Path) -> None:
+    app = WeatuiApp(store=Store(tmp_path / "config.json"))
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause()
+        app.action_channel()
+        await pilot.pause()
+        assert "no saved cities" in str(app.query_one("#statusbar").render())

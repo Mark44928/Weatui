@@ -45,6 +45,7 @@ weatui
 - full 24-hour hourly table on demand (`h`)
 - city search with proper match picking
 - all-cities compare table
+- **The Channel mode (`c`)** — a nostalgic The Weather Channel-style broadcast: cycling NOW, 7-DAY OUTLOOK, HOURLY FORECAST and LOCAL FORECAST screens with the classic blue/orange Weather Star look, scrolling LDL ticker and Local on the 8s clock
 - Celsius / Fahrenheit toggle (rain switches to inches in imperial)
 - themes: Greenit, Bluney, Yellen, Gruvbox, Catppuccin, Tokyo Night, Mono
 - automatic refresh (10 min default) with a loading indicator
@@ -65,6 +66,7 @@ weatui
 | `u` | Celsius / Fahrenheit |
 | `t` | cycle theme |
 | `v` | compare all cities |
+| `c` | The Channel broadcast mode (←/→ or space change segment, Esc closes) |
 | `?` | key help |
 | `q` | quit |
 

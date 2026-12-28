@@ -305,3 +305,43 @@ ModalScreen > Vertical {
     height: auto;
     max-height: 100%;
 }
+
+#channel {
+    width: 100%;
+    height: 1fr;
+    background: #00337F;
+    padding: 1 2;
+}
+
+#channel-header {
+    height: 3;
+    width: 100%;
+    background: #FF9F1C;
+    color: #001A4D;
+    text-style: bold;
+    content-align: center middle;
+    border: heavy #FFD24A;
+}
+
+#channel-body {
+    height: 1fr;
+    width: 100%;
+    background: #0B2A6B;
+    color: #FFFFFF;
+    border: round #4C9AFF;
+    padding: 1 2;
+}
+
+#channel-ldl {
+    height: 3;
+    width: 100%;
+    background: #001A4D;
+    color: #FFE08A;
+    text-style: bold;
+    content-align: left middle;
+    border-top: solid #FFD24A;
+}
+
+#channel-header, #channel-body, #channel-ldl {
+    overflow: hidden;
+}
