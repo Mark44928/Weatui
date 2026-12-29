@@ -947,10 +947,10 @@ function openHelp() {
 const CHANNEL_SEGMENTS = ["NOW", "7-DAY OUTLOOK", "HOURLY FORECAST", "LOCAL FORECAST"];
 let channelMusic = null, channelUnlockBound = false;
 function unlockChannelAudio() {
-  if (!channelMusic) return;
-  const ctx = channelMusic.ctx;
-  if (ctx && ctx.state !== "running") {
-    try { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch { /* ignore */ }
+  const m = channelMusic;
+  if (!m) return;
+  if (m.ctx.state !== "running" && typeof m.ctx.resume === "function") {
+    try { const p = m.ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch { /* ignore */ }
   }
 }
 function bindChannelUnlock() {
@@ -960,19 +960,59 @@ function bindChannelUnlock() {
     document.addEventListener(ev, unlockChannelAudio, { passive: true });
   }
 }
-const CHANNEL_CHORDS = [
-  { bass: 38, notes: [50, 53, 57, 60, 64] },
-  { bass: 43, notes: [53, 59, 60, 64, 69] },
-  { bass: 36, notes: [52, 55, 59, 62, 64] },
-  { bass: 45, notes: [48, 52, 55, 59, 60] },
-  { bass: 38, notes: [50, 53, 57, 60, 64] },
-  { bass: 43, notes: [53, 57, 59, 64, 69] },
-  { bass: 41, notes: [53, 57, 60, 64, 67] },
-  { bass: 40, notes: [52, 56, 59, 62, 67] },
+const CHANNEL_BPM = 82;
+const CHANNEL_STEP = 60 / CHANNEL_BPM / 2; // one eighth note, in seconds
+const CHANNEL_SWING = CHANNEL_STEP * 0.1;
+const CHANNEL_BARS = 16;
+const CHANNEL_TOTAL_STEPS = CHANNEL_BARS * 8;
+const CHANNEL_LOOKAHEAD = 0.14;
+const CHANNEL_MASTER_GAIN = 0.8;
+const CHANNEL_PROGRESSION = [
+  "Fmaj9", "Fmaj9", "Dm9", "Dm9",
+  "Gm9", "Gm9", "C13", "C13",
+  "Fmaj9", "Fmaj9", "Am7", "Dm9",
+  "Gm9", "C13", "Fmaj9", "C13sus",
 ];
-const CHANNEL_MELODY = "69 72 74 72 69 -1 67 65 67 71 74 72 71 -1 69 67 64 67 71 74 76 -1 74 71 69 72 76 74 72 -1 69 67 77 76 74 72 69 72 74 -1 74 71 69 67 69 71 74 77 76 74 72 71 69 -1 72 71 68 67 64 67 71 74 -1".split(" ").map(Number);
+const CHANNEL_CHORDS = {
+  Fmaj9: { root: 41, voicing: [57, 60, 64, 67] },
+  Dm9: { root: 38, voicing: [53, 57, 60, 64] },
+  Gm9: { root: 43, voicing: [53, 58, 62, 69] },
+  C13: { root: 36, voicing: [52, 58, 62, 69] },
+  Am7: { root: 45, voicing: [52, 55, 60, 64] },
+  C13sus: { root: 36, voicing: [53, 58, 62, 67] },
+};
+// [eighth-step within bar, MIDI note, length in steps, velocity]
+const CHANNEL_LEAD_BARS = [
+  [[1, 69, 1.4, 0.78], [3, 72, 0.9, 0.68], [4, 76, 2.3, 0.82]],
+  [[2, 74, 0.9, 0.70], [4, 72, 0.9, 0.66], [5, 69, 2.2, 0.74]],
+  [[1, 69, 0.9, 0.72], [2, 74, 1.6, 0.80], [4, 77, 1.4, 0.84], [6, 76, 1.4, 0.74]],
+  [[0, 74, 1.8, 0.80], [3, 72, 0.9, 0.66], [4, 69, 2.8, 0.76]],
+  [[0, 70, 1.4, 0.78], [2, 74, 0.85, 0.76], [3, 77, 1.7, 0.82], [5, 74, 0.9, 0.68], [6, 70, 1.4, 0.68]],
+  [[0, 69, 1.6, 0.76], [2, 67, 0.9, 0.64], [3, 69, 1.3, 0.70], [5, 70, 0.9, 0.70], [6, 69, 1.4, 0.68]],
+  [[0, 67, 0.9, 0.68], [2, 69, 0.9, 0.70], [3, 72, 1.3, 0.78], [5, 76, 0.9, 0.76], [6, 74, 1.7, 0.76]],
+  [[0, 72, 1.6, 0.78], [2, 69, 1.2, 0.70], [4, 67, 2.0, 0.66]],
+  [[1, 69, 1.4, 0.78], [3, 72, 0.9, 0.70], [4, 77, 2.0, 0.84]],
+  [[1, 76, 1.3, 0.78], [3, 74, 0.9, 0.70], [4, 72, 2.2, 0.74]],
+  [[1, 76, 0.9, 0.74], [2, 72, 1.3, 0.72], [4, 69, 1.8, 0.76], [6, 72, 1.3, 0.68]],
+  [[0, 74, 1.7, 0.80], [2, 77, 1.2, 0.80], [4, 76, 0.9, 0.72], [5, 74, 1.8, 0.74]],
+  [[0, 70, 1.3, 0.76], [2, 69, 0.9, 0.66], [3, 67, 1.7, 0.72], [5, 74, 1.3, 0.74]],
+  [[0, 76, 1.3, 0.80], [2, 74, 0.9, 0.72], [4, 72, 1.3, 0.74], [6, 69, 0.9, 0.68], [7, 72, 0.8, 0.60]],
+  [[0, 77, 1.8, 0.84], [3, 72, 0.9, 0.68], [4, 69, 2.6, 0.76]],
+  [[2, 74, 1.3, 0.68], [4, 72, 1.5, 0.68], [6, 69, 1.5, 0.62]],
+];
+const CHANNEL_LEAD_BY_STEP = new Map();
+CHANNEL_LEAD_BARS.forEach((notes, bar) => {
+  for (const [pos, midi, dur, vel] of notes) {
+    const step = bar * 8 + pos;
+    if (!CHANNEL_LEAD_BY_STEP.has(step)) CHANNEL_LEAD_BY_STEP.set(step, []);
+    CHANNEL_LEAD_BY_STEP.get(step).push({ step, midi, dur, vel });
+  }
+});
+function channelHz(midi) {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
 function channelReverb(ctx, seconds, decay) {
-  const len = Math.floor(ctx.sampleRate * seconds);
+  const len = Math.max(1, Math.floor(ctx.sampleRate * seconds));
   const buf = ctx.createBuffer(2, len, ctx.sampleRate);
   for (let c = 0; c < 2; c++) {
     const d = buf.getChannelData(c);
@@ -982,226 +1022,357 @@ function channelReverb(ctx, seconds, decay) {
   conv.buffer = buf;
   return conv;
 }
-function channelTone(ctx, dest, midi, t, dur, vol, type, cut, vib, rev) {
-  const o = ctx.createOscillator();
-  const g = ctx.createGain();
-  o.type = type || "sine";
-  o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
-  let out = o;
-  if (cut) {
-    const f = ctx.createBiquadFilter();
-    f.type = "lowpass";
-    f.frequency.value = cut;
-    o.connect(f);
-    out = f;
+function channelShaperCurve(drive) {
+  const n = 1024;
+  const curve = new Float32Array(n);
+  const norm = Math.tanh(drive);
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / (n - 1) - 1;
+    curve[i] = Math.tanh(x * drive) / norm;
   }
-  g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(vol, t + 0.035);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  if (vib) {
-    const lfo = ctx.createOscillator();
-    const lg = ctx.createGain();
-    lfo.frequency.value = 5.2;
-    lg.gain.value = 4.2;
-    lfo.connect(lg);
-    lg.connect(o.frequency);
-    lfo.start(t);
-    lfo.stop(t + dur);
-  }
-  out.connect(g);
-  g.connect(dest);
-  if (rev) g.connect(rev);
-  o.start(t);
-  o.stop(t + dur + 0.05);
+  return curve;
 }
-function channelPad(ctx, dest, rev, note, t, dur, vol) {
-  for (const det of [-7, 7]) {
+function channelSend(ctx, from, to, amount) {
+  const g = ctx.createGain();
+  g.gain.value = amount;
+  from.connect(g);
+  g.connect(to);
+  return g;
+}
+function channelPan(ctx, source, pan) {
+  if (typeof ctx.createStereoPanner !== "function") return source;
+  const p = ctx.createStereoPanner();
+  p.pan.value = pan;
+  source.connect(p);
+  return p;
+}
+// Warm tine electric piano: stacked sine partials with a fast bell ping.
+function channelRhodes(ctx, bus, midi, t, dur, vel) {
+  const f = channelHz(midi);
+  const voice = ctx.createGain();
+  voice.gain.value = 1;
+  const out = channelPan(ctx, voice, ((midi % 5) - 2) * 0.14);
+  out.connect(bus);
+  const level = Math.max(0.05, vel);
+  const tail = Math.max(0.25, dur);
+  const partial = (ratio, gainScale, attack, ring) => {
+    if (f * ratio > 8000) return;
+    const end = t + Math.min(tail, ring);
+    const span = Math.max(0.1, end - t);
     const o = ctx.createOscillator();
     const g = ctx.createGain();
-    const f = ctx.createBiquadFilter();
-    o.type = "sawtooth";
-    o.frequency.value = 440 * Math.pow(2, (note - 69) / 12);
-    o.detune.value = det;
-    f.type = "lowpass";
-    f.frequency.value = 780;
-    f.Q.value = 0.7;
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(vol, t + 0.55);
-    g.gain.setTargetAtTime(0, t + dur - 0.5, 0.45);
-    o.connect(f);
-    f.connect(g);
-    g.connect(dest);
-    if (rev) g.connect(rev);
+    o.type = "sine";
+    o.frequency.value = f * ratio;
+    const peak = level * gainScale;
+    const mid = t + Math.max(attack + 0.01, Math.min(0.2, span * 0.35));
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + attack);
+    g.gain.exponentialRampToValueAtTime(Math.max(peak * 0.22, 0.0002), mid);
+    g.gain.exponentialRampToValueAtTime(0.0001, end);
+    o.connect(g);
+    g.connect(voice);
     o.start(t);
-    o.stop(t + dur + 0.9);
+    o.stop(end + 0.03);
+  };
+  partial(1, 0.085, 0.008, tail);
+  partial(2, 0.024, 0.005, 0.9);
+  partial(3, 0.009, 0.004, 0.45);
+  partial(14, 0.006, 0.002, 0.12);
+}
+function channelPad(ctx, bus, midi, t, dur, vol) {
+  const f = channelHz(midi);
+  const out = ctx.createGain();
+  const hold = Math.max(0.6, dur - 0.55);
+  out.gain.setValueAtTime(0.0001, t);
+  out.gain.linearRampToValueAtTime(vol, t + 0.55);
+  out.gain.setValueAtTime(vol, t + hold);
+  out.gain.setTargetAtTime(0.0001, t + hold, 0.28);
+  const filter = ctx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 760;
+  filter.Q.value = 0.6;
+  filter.connect(out);
+  for (const [type, cents, scale] of [["triangle", -5, 0.6], ["sawtooth", 6, 0.4]]) {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.value = f;
+    o.detune.value = cents;
+    g.gain.value = scale;
+    o.connect(g);
+    g.connect(filter);
+    o.start(t);
+    o.stop(t + dur + 1.2);
+  }
+  channelPan(ctx, out, ((midi % 4) - 1.5) * 0.1).connect(bus);
+}
+function channelBass(ctx, bus, midi, t, dur, vel) {
+  const f = channelHz(midi);
+  const o1 = ctx.createOscillator();
+  const o2 = ctx.createOscillator();
+  const o3 = ctx.createOscillator();
+  const g1 = ctx.createGain();
+  const g2 = ctx.createGain();
+  const g3 = ctx.createGain();
+  const filter = ctx.createBiquadFilter();
+  const g = ctx.createGain();
+  o1.type = "sine";
+  o2.type = "triangle";
+  o3.type = "sine";
+  o1.frequency.value = f;
+  o2.frequency.value = f;
+  o3.frequency.value = f * 2;
+  g1.gain.value = 1;
+  g2.gain.value = 0.55;
+  g3.gain.value = 0.16;
+  o1.connect(g1);
+  o2.connect(g2);
+  o3.connect(g3);
+  g1.connect(filter);
+  g2.connect(filter);
+  g3.connect(filter);
+  filter.type = "lowpass";
+  filter.Q.value = 0.7;
+  filter.frequency.setValueAtTime(680, t);
+  filter.frequency.exponentialRampToValueAtTime(260, t + Math.max(0.1, dur * 0.85));
+  const peak = Math.max(0.02, vel) * 0.15;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(peak, t + 0.018);
+  g.gain.exponentialRampToValueAtTime(Math.max(peak * 0.45, 0.0002), t + Math.min(0.22, dur * 0.5));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  filter.connect(g);
+  g.connect(bus);
+  for (const o of [o1, o2, o3]) {
+    o.start(t);
+    o.stop(t + dur + 0.03);
   }
 }
-function channelBass(ctx, dest, midi, t, dur, vol) {
-  const o = ctx.createOscillator();
-  const o2 = ctx.createOscillator();
-  const f = ctx.createBiquadFilter();
+function channelLead(ctx, bus, midi, t, dur, vel) {
+  const f = channelHz(midi);
+  const filter = ctx.createBiquadFilter();
   const g = ctx.createGain();
-  o.type = "triangle";
-  o2.type = "sine";
-  o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
-  o2.frequency.value = o.frequency.value / 2;
-  f.type = "lowpass";
-  f.frequency.setValueAtTime(700, t);
-  f.frequency.exponentialRampToValueAtTime(170, t + dur * 0.7);
-  g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(vol, t + 0.015);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(f);
-  o2.connect(f);
-  f.connect(g);
-  g.connect(dest);
-  o.start(t);
-  o2.start(t);
-  o.stop(t + dur + 0.03);
-  o2.stop(t + dur + 0.03);
+  filter.type = "lowpass";
+  filter.Q.value = 0.9;
+  filter.frequency.setValueAtTime(1100, t);
+  filter.frequency.linearRampToValueAtTime(2100, t + 0.09);
+  filter.frequency.linearRampToValueAtTime(1500, t + Math.max(0.16, dur));
+  filter.connect(g);
+  const oscillators = [];
+  for (const [type, detune, scale] of [["triangle", -3, 0.8], ["sine", 4, 0.45], ["sawtooth", 0, 0.16]]) {
+    const o = ctx.createOscillator();
+    const og = ctx.createGain();
+    o.type = type;
+    o.frequency.value = f;
+    o.detune.value = detune;
+    og.gain.value = scale;
+    o.connect(og);
+    og.connect(filter);
+    oscillators.push(o);
+  }
+  const lfo = ctx.createOscillator();
+  const lfoGain = ctx.createGain();
+  lfo.type = "sine";
+  lfo.frequency.value = 5.2;
+  lfoGain.gain.setValueAtTime(0, t);
+  lfoGain.gain.linearRampToValueAtTime(f * 0.007, t + Math.min(0.32, dur * 0.5));
+  lfo.connect(lfoGain);
+  for (const o of oscillators) lfoGain.connect(o.frequency);
+  const peak = Math.max(0.02, vel) * 0.075;
+  const end = t + dur;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(peak, t + 0.06);
+  g.gain.linearRampToValueAtTime(peak * 0.82, t + Math.min(0.2, dur * 0.4));
+  g.gain.setTargetAtTime(0.0001, Math.max(t + 0.12, end - 0.14), 0.045);
+  g.connect(bus);
+  for (const o of oscillators) {
+    o.start(t);
+    o.stop(end + 0.35);
+  }
+  lfo.start(t);
+  lfo.stop(end + 0.35);
 }
-function channelPerc(ctx, dest, buf, t, dur, vol, hp, rev) {
-  const s = ctx.createBufferSource();
+function channelNoiseBuffer(ctx) {
+  const len = Math.max(1, Math.floor(ctx.sampleRate));
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  return buf;
+}
+function channelKick(ctx, bus, t, vel) {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = "sine";
+  o.frequency.setValueAtTime(105, t);
+  o.frequency.exponentialRampToValueAtTime(46, t + 0.12);
+  const peak = Math.max(0.05, vel) * 0.2;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(peak, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+  o.connect(g);
+  g.connect(bus);
+  o.start(t);
+  o.stop(t + 0.3);
+}
+function channelPerc(ctx, bus, buf, t, dur, vol, filterType, freq, q, attack) {
+  const src = ctx.createBufferSource();
   const f = ctx.createBiquadFilter();
   const g = ctx.createGain();
-  s.buffer = buf;
-  f.type = "highpass";
-  f.frequency.value = hp;
-  g.gain.setValueAtTime(vol, t);
+  src.buffer = buf;
+  f.type = filterType;
+  f.frequency.value = freq;
+  f.Q.value = q;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  s.connect(f);
+  src.connect(f);
   f.connect(g);
-  g.connect(dest);
-  if (rev) g.connect(rev);
-  s.start(t);
-  s.stop(t + dur + 0.02);
+  g.connect(bus);
+  src.start(t, (t * 3.7) % 0.7);
+  src.stop(t + dur + 0.02);
+}
+function scheduleChannelStep(m, step, gridTime) {
+  const ctx = m.ctx;
+  const bar = Math.floor(step / 8);
+  const pos = step % 8;
+  const chord = CHANNEL_CHORDS[CHANNEL_PROGRESSION[bar % CHANNEL_PROGRESSION.length]];
+  const nextChord = CHANNEL_CHORDS[CHANNEL_PROGRESSION[(bar + 1) % CHANNEL_PROGRESSION.length]];
+  const t = gridTime + (pos % 2 === 1 ? CHANNEL_SWING : 0);
+  if (pos === 0) {
+    chord.voicing.forEach((midi, idx) => {
+      channelRhodes(ctx, m.epBus, midi, t + idx * 0.006, 6.2 * CHANNEL_STEP, 0.72);
+      channelPad(ctx, m.padBus, midi, t, 8.6 * CHANNEL_STEP, 0.026);
+    });
+  }
+  if (pos === 5) {
+    chord.voicing.slice(1).forEach((midi, idx) => {
+      channelRhodes(ctx, m.epBus, midi, t + idx * 0.006, 2.5 * CHANNEL_STEP, 0.4);
+    });
+  }
+  if (pos === 7 && bar % 4 === 3) {
+    channelRhodes(ctx, m.epBus, chord.voicing[chord.voicing.length - 1] + 12, t, 1.7 * CHANNEL_STEP, 0.26);
+  }
+  const root = chord.root;
+  const nextRoot = nextChord.root;
+  const approach = nextRoot >= root ? nextRoot - 1 : nextRoot + 2;
+  if (pos === 0) channelBass(ctx, m.bassBus, root, t, 1.5 * CHANNEL_STEP, 0.9);
+  if (pos === 2) channelBass(ctx, m.bassBus, root + 7, t, 0.85 * CHANNEL_STEP, 0.6);
+  if (pos === 3 && bar % 2 === 1) channelBass(ctx, m.bassBus, root + 12, t, 0.8 * CHANNEL_STEP, 0.45);
+  if (pos === 4) channelBass(ctx, m.bassBus, bar % 2 === 1 ? root + 7 : root, t, 1.2 * CHANNEL_STEP, 0.75);
+  if (pos === 6) channelBass(ctx, m.bassBus, approach, t, 0.9 * CHANNEL_STEP, 0.55);
+  if (pos === 0 || pos === 4) channelKick(ctx, m.drumBus, t, pos === 0 ? 0.95 : 0.8);
+  if (bar % 2 === 1 && pos === 6) channelKick(ctx, m.drumBus, t, 0.4);
+  if (pos === 2 || pos === 6) {
+    channelPerc(ctx, m.drumBus, m.noise, t, 0.18, pos === 2 ? 0.075 : 0.062, "bandpass", 1900, 0.8, 0.012);
+  }
+  channelPerc(ctx, m.drumBus, m.noise, t, pos % 2 === 1 ? 0.045 : 0.03, pos % 2 === 1 ? 0.02 : 0.013, "highpass", 7200, 0.7, 0.003);
+  if (pos === 3 || pos === 7) {
+    channelPerc(ctx, m.drumBus, m.noise, t, 0.07, 0.011, "bandpass", 4600, 1.1, 0.015);
+  }
+  if (pos === 7 && (bar === 7 || bar === 15)) {
+    channelPerc(ctx, m.drumBus, m.noise, t + CHANNEL_STEP * 0.5, 0.12, 0.05, "bandpass", 2100, 0.8, 0.008);
+  }
+  const lead = CHANNEL_LEAD_BY_STEP.get(step);
+  if (lead) {
+    for (const ev of lead) {
+      channelLead(ctx, m.leadBus, ev.midi, t, Math.max(0.12, ev.dur * CHANNEL_STEP - 0.02), ev.vel);
+    }
+  }
+}
+function channelMusicTick(m) {
+  if (channelMusic !== m) return;
+  const ctx = m.ctx;
+  if (ctx.state !== "running") {
+    m.next = null;
+    return;
+  }
+  const now = ctx.currentTime;
+  if (m.next === null) m.next = now + 0.08;
+  if (m.next < now) {
+    const skipped = Math.ceil((now - m.next) / CHANNEL_STEP);
+    m.step = (m.step + skipped) % CHANNEL_TOTAL_STEPS;
+    m.next += skipped * CHANNEL_STEP;
+  }
+  while (m.next < now + CHANNEL_LOOKAHEAD) {
+    scheduleChannelStep(m, m.step, m.next);
+    m.step = (m.step + 1) % CHANNEL_TOTAL_STEPS;
+    m.next += CHANNEL_STEP;
+  }
 }
 function startChannelMusic() {
   if (channelMusic) return;
   const Ctor = window.AudioContext || window.webkitAudioContext;
-  if (!Ctor) return;
+  if (!Ctor) { syncChannelMusicButton(); return; }
   let ctx;
-  try { ctx = new Ctor(); } catch { return; }
+  try { ctx = new Ctor(); } catch { syncChannelMusicButton(); return; }
   bindChannelUnlock();
-  unlockChannelAudio();
   const master = ctx.createGain();
-  master.gain.value = 0;
   const t0 = ctx.currentTime;
+  master.gain.setValueAtTime(0.0001, t0);
+  master.gain.linearRampToValueAtTime(CHANNEL_MASTER_GAIN, t0 + 1.1);
   const comp = ctx.createDynamicsCompressor();
-  comp.threshold.value = -20;
+  comp.threshold.value = -18;
+  comp.knee.value = 18;
   comp.ratio.value = 3;
-  comp.attack.value = 0.02;
-  comp.release.value = 0.35;
-  comp.connect(ctx.destination);
-  master.connect(comp);
-  master.gain.setValueAtTime(0, t0);
-  master.gain.linearRampToValueAtTime(0.17, t0 + 1.8);
-  const reverb = channelReverb(ctx, 2.1, 2.4);
-  const wet = ctx.createGain();
-  wet.gain.value = 0.22;
-  reverb.connect(wet);
-  wet.connect(master);
+  comp.attack.value = 0.008;
+  comp.release.value = 0.25;
+  const shaper = ctx.createWaveShaper();
+  shaper.curve = channelShaperCurve(1.25);
+  shaper.oversample = "2x";
+  const tone = ctx.createBiquadFilter();
+  tone.type = "lowpass";
+  tone.frequency.value = 10500;
+  tone.Q.value = 0.4;
+  const mix = ctx.createGain();
+  mix.gain.value = 1;
+  mix.connect(shaper);
+  shaper.connect(comp);
+  comp.connect(master);
+  master.connect(tone);
+  tone.connect(ctx.destination);
+  const reverb = channelReverb(ctx, 1.8, 3.2);
+  const reverbWet = ctx.createGain();
+  reverbWet.gain.value = 0.55;
+  reverb.connect(reverbWet);
+  reverbWet.connect(mix);
   const delay = ctx.createDelay(1);
-  delay.delayTime.value = 0.43;
-  const fb = ctx.createGain();
-  fb.gain.value = 0.24;
-  delay.connect(fb);
-  fb.connect(delay);
-  const dwet = ctx.createGain();
-  dwet.gain.value = 0.16;
-  delay.connect(dwet);
-  dwet.connect(master);
-  const noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.6), ctx.sampleRate);
-  const data = noise.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
-  const amb = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 3), ctx.sampleRate);
-  const ad = amb.getChannelData(0);
-  let brown = 0;
-  for (let i = 0; i < ad.length; i++) {
-    brown = (brown + (Math.random() * 2 - 1) * 0.06) * 0.996;
-    ad[i] = brown * 3.2;
+  delay.delayTime.value = CHANNEL_STEP * 1.5;
+  const feedback = ctx.createGain();
+  feedback.gain.value = 0.26;
+  const delayWet = ctx.createGain();
+  delayWet.gain.value = 0.3;
+  delay.connect(feedback);
+  feedback.connect(delay);
+  delay.connect(delayWet);
+  delayWet.connect(mix);
+  const busSends = [
+    ["epBus", 0.9, 0.22, 0.07],
+    ["padBus", 1, 0.24, 0],
+    ["leadBus", 1, 0.3, 0.16],
+    ["bassBus", 1, 0, 0],
+    ["drumBus", 1, 0.08, 0],
+  ];
+  const buses = {};
+  for (const [name, gain, revAmount, delayAmount] of busSends) {
+    const bus = ctx.createGain();
+    bus.gain.value = gain;
+    bus.connect(mix);
+    if (revAmount) channelSend(ctx, bus, reverb, revAmount);
+    if (delayAmount) channelSend(ctx, bus, delay, delayAmount);
+    buses[name] = bus;
   }
-  const ambSrc = ctx.createBufferSource();
-  const ambF = ctx.createBiquadFilter();
-  const ambG = ctx.createGain();
-  const ambLfo = ctx.createOscillator();
-  const ambLg = ctx.createGain();
-  ambSrc.buffer = amb;
-  ambSrc.loop = true;
-  ambF.type = "lowpass";
-  ambF.frequency.value = 620;
-  ambG.gain.value = 0.018;
-  ambLfo.frequency.value = 0.09;
-  ambLg.gain.value = 0.011;
-  ambLfo.connect(ambLg);
-  ambLg.connect(ambG.gain);
-  ambSrc.connect(ambF);
-  ambF.connect(ambG);
-  ambG.connect(master);
-  ambSrc.start();
-  ambLfo.start();
-  const m = { ctx, master, noise, reverb, delay, step: 0, next: ctx.currentTime + 0.25, muted: false };
-  m.timer = setInterval(() => {
-    if (ctx.state !== "running") { unlockChannelAudio(); return; }
-    const now = ctx.currentTime;
-    if (m.next < now - 0.5) m.next = now + 0.1;
-    while (m.next < now + 0.35) {
-      const step = m.step++ % 64;
-      const i = step % 8;
-      const bar = step >> 3;
-      const ch = CHANNEL_CHORDS[bar % CHANNEL_CHORDS.length];
-      const t = m.next;
-      if (i === 0) {
-        for (const n of ch.notes) {
-          channelTone(ctx, master, n, t, 2.6, 0.009, "sine", null, false, reverb);
-          channelTone(ctx, master, n + 12, t + 0.04, 1.5, 0.003, "triangle", null, false, reverb);
-        }
-        channelPad(ctx, master, reverb, ch.notes[1], t, 3.0, 0.0055);
-        channelPad(ctx, master, reverb, ch.notes[3], t, 3.0, 0.0045);
-      }
-      if (i === 4) {
-        for (const n of ch.notes.slice(1, 4)) channelTone(ctx, master, n + 12, t, 0.9, 0.0045, "sine", null, false, reverb);
-      }
-      if (i === 0 || i === 3 || i === 5 || i === 7) {
-        const jump = i === 0 ? 0 : i === 3 ? 7 : i === 5 ? 12 : 7;
-        channelBass(ctx, master, ch.bass + jump, t, i === 0 ? 0.65 : 0.36, 0.05);
-      }
-      if (i === 2 || i === 6) {
-        const m2 = CHANNEL_MELODY[step];
-        if (m2 > 0) channelTone(ctx, master, m2, t, 0.5, 0.026, "sawtooth", 1120, true, reverb);
-      }
-      const mel = CHANNEL_MELODY[step];
-      if (mel > 0) {
-        channelTone(ctx, master, mel, t, 0.36, 0.021, "sawtooth", 1350, true, reverb);
-        channelTone(ctx, master, mel - 12, t, 0.34, 0.006, "triangle", 900, false, reverb);
-      }
-      if (i === 3 || i === 7) {
-        const chime = [84, 86, 88, 91, 93, 96][(step + bar) % 6];
-        channelTone(ctx, master, chime, t, 0.7, 0.004, "sine", null, false, reverb);
-      }
-      if (i === 0 || i === 4) {
-        const o = ctx.createOscillator();
-        const g = ctx.createGain();
-        o.type = "sine";
-        o.frequency.setValueAtTime(118, t);
-        o.frequency.exponentialRampToValueAtTime(43, t + 0.18);
-        g.gain.setValueAtTime(0.032, t);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
-        o.connect(g);
-        g.connect(master);
-        o.start(t);
-        o.stop(t + 0.24);
-      }
-      if (i === 2 || i === 6) {
-        channelPerc(ctx, master, noise, t, 0.15, 0.016, 2200, reverb);
-        channelPerc(ctx, master, noise, t, 0.04, 0.008, 6500);
-      }
-      if (i % 2 === 1) channelPerc(ctx, master, noise, t, 0.05, 0.007, 7800);
-      if (i === 7 && bar % 2 === 1) channelTone(ctx, master, CHANNEL_MELODY[step] - 5 || 64, t, 0.22, 0.012, "sawtooth", 1200, true, delay);
-      m.next += 0.46;
-    }
-  }, 120);
+  const noise = channelNoiseBuffer(ctx);
+  const m = {
+    ctx, master, noise, step: 0, next: null, muted: false, timer: 0,
+    epBus: buses.epBus, padBus: buses.padBus, leadBus: buses.leadBus,
+    bassBus: buses.bassBus, drumBus: buses.drumBus,
+  };
   channelMusic = m;
+  ctx.onstatechange = () => {
+    if (channelMusic === m) syncChannelMusicButton();
+  };
+  unlockChannelAudio();
+  m.timer = setInterval(() => channelMusicTick(m), 25);
+  channelMusicTick(m);
   syncChannelMusicButton();
 }
 function stopChannelMusic() {
@@ -1209,26 +1380,42 @@ function stopChannelMusic() {
   const m = channelMusic;
   channelMusic = null;
   clearInterval(m.timer);
+  m.ctx.onstatechange = null;
   try {
     m.master.gain.cancelScheduledValues(m.ctx.currentTime);
-    m.master.gain.setTargetAtTime(0, m.ctx.currentTime, 0.08);
+    m.master.gain.setTargetAtTime(0.0001, m.ctx.currentTime, 0.07);
   } catch { /* ignore */ }
-  setTimeout(() => { try { m.ctx.close(); } catch { /* ignore */ } }, 400);
+  setTimeout(() => { try { m.ctx.close(); } catch { /* ignore */ } }, 380);
+  syncChannelMusicButton();
 }
 function syncChannelMusicButton() {
   const b = $("#ch-mute");
   if (!b) return;
-  const muted = !channelMusic || channelMusic.muted;
-  b.textContent = muted ? "🔇 Music" : "🔊 Music";
+  if (!channelMusic) {
+    b.textContent = "🔇 Music";
+    b.disabled = true;
+    b.setAttribute("aria-pressed", "true");
+    b.title = "Audio is not available in this browser";
+    return;
+  }
+  const running = channelMusic.ctx.state === "running";
+  const muted = channelMusic.muted;
+  b.disabled = false;
+  b.textContent = !running ? "🔈 Music" : (muted ? "🔇 Music" : "🔊 Music");
   b.setAttribute("aria-pressed", muted ? "true" : "false");
+  b.title = !running ? "Tap to enable music" : (muted ? "Unmute music" : "Mute music");
 }
 function toggleChannelMusic() {
-  if (!channelMusic) return;
-  channelMusic.muted = !channelMusic.muted;
-  const g = channelMusic.master.gain;
-  const t = channelMusic.ctx.currentTime;
-  g.cancelScheduledValues(t);
-  g.setTargetAtTime(channelMusic.muted ? 0 : 0.16, t, 0.06);
+  const m = channelMusic;
+  if (!m) return;
+  if (m.ctx.state !== "running") {
+    unlockChannelAudio();
+    return;
+  }
+  m.muted = !m.muted;
+  const t = m.ctx.currentTime;
+  m.master.gain.cancelScheduledValues(t);
+  m.master.gain.setTargetAtTime(m.muted ? 0.0001 : CHANNEL_MASTER_GAIN, t, 0.06);
   syncChannelMusicButton();
 }
 

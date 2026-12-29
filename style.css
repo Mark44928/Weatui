@@ -591,6 +591,7 @@ kbd {
 .channel-controls {
   position: fixed; z-index: 80; right: max(.65rem, env(safe-area-inset-right));
   bottom: calc(2.8rem + env(safe-area-inset-bottom)); display: flex; gap: .4rem;
+  flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 1.3rem);
 }
 .channel-controls button {
   min-height: 44px; min-width: 44px; border-radius: 999px; padding: .4rem .75rem;
