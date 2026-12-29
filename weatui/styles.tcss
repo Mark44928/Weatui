@@ -1,22 +1,26 @@
+/* Weatui TUI styles. Every colour comes from the active Textual theme
+   (registered in app.py), so all seven palettes share one layout. */
+
 Screen {
-    background: #0C1F17;
-    color: #DEF4E5;
+    background: $background;
+    color: $foreground;
 }
 
 #shell {
     height: 1fr;
     width: 100%;
-    padding: 1 2;
+    padding: 0 2;
 }
 
 #topbar {
     height: 3;
     width: 100%;
     padding: 0 1;
-    border-bottom: solid #2F6B4C;
-    color: #7BD88F;
+    background: $background;
+    border-bottom: solid $line;
+    color: $accent;
     text-style: bold;
-    content-align: center middle;
+    content-align: left middle;
 }
 
 #body {
@@ -28,30 +32,47 @@ Screen {
     width: 30;
     min-width: 16;
     height: 1fr;
-    padding: 1 1;
-    border-right: solid #2F6B4C;
+    padding: 0 1 0 0;
+    border-right: solid $line;
 }
 
 #details {
     width: 1fr;
     height: 1fr;
-    padding: 1 2;
+    padding: 0 0 0 2;
     overflow-x: hidden;
     scrollbar-size-vertical: 1;
+    scrollbar-background: $background;
+    scrollbar-color: $line;
+    scrollbar-corner-color: $background;
 }
 
 .section {
     height: auto;
-    color: #9CB8A3;
+    color: $muted;
     text-style: bold;
     margin-top: 1;
+    padding: 0 1;
+    border-left: thick $accent;
 }
 
 #cities {
     height: 1fr;
     min-height: 4;
-    background: #122A1F;
-    border: round #2F6B4C;
+    margin-top: 1;
+    background: $card;
+    border: round $line;
+}
+
+ListView > ListItem {
+    padding: 0 1;
+    color: $foreground;
+}
+
+ListView > ListItem.-highlight {
+    background: $accent;
+    color: $ink;
+    text-style: bold;
 }
 
 Button {
@@ -59,75 +80,144 @@ Button {
     min-width: 12;
     content-align: center middle;
     text-align: center;
+    background: $card-2;
+    color: $foreground;
+    border: tall $line;
 }
 
-ListView > ListItem {
+Button:hover {
+    background: $card;
+    border: tall $accent;
+}
+
+Button:focus {
+    border: tall $accent;
+}
+
+Input {
+    background: $card-2;
+    color: $foreground;
+    border: tall $line;
     padding: 0 1;
 }
 
-ListView > ListItem.-highlight {
-    background: #7BD88F;
-    color: #07140D;
+Input:focus {
+    border: tall $accent;
+}
+
+Input > .input--placeholder {
+    color: $dim;
+}
+
+Input > .input--cursor {
+    background: $accent;
+    color: $ink;
+    text-style: bold;
+}
+
+Input > .input--selection {
+    background: $line;
+    color: $foreground;
 }
 
 #current {
     height: auto;
-    min-height: 8;
-    padding: 1;
-    border: round #2F6B4C;
-    background: #122A1F;
-    color: #DEF4E5;
+    min-height: 9;
+    margin-top: 1;
+    padding: 1 2;
+    border: round $line;
+    background: $card;
+    color: $foreground;
 }
 
 #days {
     height: 10;
+    margin-top: 1;
     scrollbar-size-vertical: 0;
     scrollbar-size-horizontal: 0;
-    border: round #2F6B4C;
-    background: #122A1F;
-    color: #DEF4E5;
+    border: round $line;
+    background: $card;
+    color: $foreground;
 }
 
 #hours {
     height: auto;
-    color: #9CB8A3;
+    margin-top: 1;
+    padding: 0 1;
+    color: $muted;
 }
 
 #busy {
     display: none;
     height: auto;
     margin-top: 1;
-    color: #7BD88F;
+    padding: 0 1;
+    color: $accent;
     text-style: bold;
 }
 
 #air {
     height: auto;
-    color: #9CB8A3;
+    margin-top: 1;
+    padding: 0 1;
+    border: round $line;
+    background: $card;
+    color: $muted;
 }
 
 #hourly-table {
     display: none;
     height: 16;
+    margin-top: 1;
     scrollbar-size-vertical: 1;
-    border: round #2F6B4C;
-    background: #122A1F;
-    color: #DEF4E5;
+    border: round $line;
+    background: $card;
+    color: $foreground;
 }
 
 #side-hint {
     height: auto;
-    color: #6F917B;
+    color: $dim;
     margin-top: 1;
+    padding: 1 1 0 1;
+    border-top: dashed $line;
 }
 
 #statusbar {
     height: 2;
     width: 100%;
     padding: 0 1;
-    border-top: solid #2F6B4C;
-    color: #9CB8A3;
+    border-top: solid $line;
+    color: $muted;
     content-align: left middle;
+}
+
+DataTable {
+    background: $card;
+    color: $foreground;
+}
+
+DataTable > .datatable--header {
+    background: $card-2;
+    color: $accent;
+    text-style: bold;
+}
+
+DataTable > .datatable--odd-row {
+    background: $card;
+}
+
+DataTable > .datatable--even-row {
+    background: $card-2;
+}
+
+DataTable > .datatable--hover {
+    background: $line;
+}
+
+DataTable > .datatable--cursor {
+    background: $accent;
+    color: $ink;
 }
 
 #add-card {
@@ -135,13 +225,13 @@ ListView > ListItem.-highlight {
     max-width: 100%;
     height: auto;
     padding: 1 2;
-    border: thick #7BD88F;
-    background: #122A1F;
+    border: thick $accent;
+    background: $card;
 }
 
 #add-title {
     height: auto;
-    color: #7BD88F;
+    color: $accent;
     text-style: bold;
 }
 
@@ -151,67 +241,8 @@ ListView > ListItem.-highlight {
 
 #add-hint {
     height: auto;
-    color: #9CB8A3;
+    color: $dim;
 }
-
-.theme-greenit { background: #0C1F17; color: #DEF4E5; }
-.theme-greenit ListView > ListItem.-highlight { background: #7BD88F; color: #07140D; }
-.theme-greenit #topbar { color: #7BD88F; border-bottom: solid #2F6B4C; }
-.theme-greenit #cities, .theme-greenit #current, .theme-greenit #days, .theme-greenit #hourly-table, .theme-greenit #add-card { background: #122A1F; border: round #2F6B4C; color: #DEF4E5; }
-.theme-greenit #busy { color: #7BD88F; }
-
-.theme-bluney { background: #0E1B2E; color: #E3EFF9; }
-.theme-bluney ListView > ListItem.-highlight { background: #7DBBFF; color: #07101E; }
-.theme-bluney #topbar { color: #7DBBFF; border-bottom: solid #2C4E78; }
-.theme-bluney #sidebar { border-right: solid #2C4E78; }
-.theme-bluney #cities, .theme-bluney #current, .theme-bluney #days, .theme-bluney #hourly-table, .theme-bluney #add-card { background: #122A46; border: round #2C4E78; color: #E3EFF9; }
-.theme-bluney #statusbar { border-top: solid #2C4E78; color: #9DB8D2; }
-.theme-bluney #busy { color: #7DBBFF; }
-
-.theme-yellen { background: #171408; color: #F3E8B8; }
-.theme-yellen ListView > ListItem.-highlight { background: #F2D14E; color: #171408; }
-.theme-yellen #topbar { color: #F2D14E; border-bottom: solid #6E5B25; }
-.theme-yellen #sidebar { border-right: solid #6E5B25; }
-.theme-yellen #cities, .theme-yellen #current, .theme-yellen #days, .theme-yellen #hourly-table, .theme-yellen #add-card { background: #24200C; border: round #6E5B25; color: #F3E8B8; }
-.theme-yellen #statusbar { border-top: solid #6E5B25; color: #A79765; }
-.theme-yellen .section, .theme-yellen #side-hint, .theme-yellen #hours, .theme-yellen #air { color: #A79765; }
-.theme-yellen #busy { color: #F2D14E; }
-
-.theme-mono { background: #0B0B0B; color: #F0F0F0; }
-.theme-mono ListView > ListItem.-highlight { background: #F0F0F0; color: #0B0B0B; }
-.theme-mono #topbar { color: #FFFFFF; border-bottom: solid #444444; }
-.theme-mono #sidebar { border-right: solid #444444; }
-.theme-mono #cities, .theme-mono #current, .theme-mono #days, .theme-mono #hourly-table, .theme-mono #add-card { background: #161616; border: round #444444; color: #F0F0F0; }
-.theme-mono #statusbar { border-top: solid #444444; color: #999999; }
-.theme-mono #air { color: #999999; }
-.theme-mono #busy { color: #FFFFFF; }
-
-.theme-gruvbox { background: #282828; color: #EBDBB2; }
-.theme-gruvbox ListView > ListItem.-highlight { background: #FE8019; color: #282828; }
-.theme-gruvbox #topbar { color: #FE8019; border-bottom: solid #504945; }
-.theme-gruvbox #sidebar { border-right: solid #504945; }
-.theme-gruvbox #cities, .theme-gruvbox #current, .theme-gruvbox #days, .theme-gruvbox #hourly-table, .theme-gruvbox #add-card { background: #3C3836; border: round #504945; color: #EBDBB2; }
-.theme-gruvbox #statusbar { border-top: solid #504945; color: #A89984; }
-.theme-gruvbox .section, .theme-gruvbox #side-hint, .theme-gruvbox #hours, .theme-gruvbox #air { color: #A89984; }
-.theme-gruvbox #busy { color: #FE8019; }
-
-.theme-catppuccin { background: #1E1E2E; color: #CDD6F4; }
-.theme-catppuccin ListView > ListItem.-highlight { background: #CBA6F7; color: #1E1E2E; }
-.theme-catppuccin #topbar { color: #CBA6F7; border-bottom: solid #45475A; }
-.theme-catppuccin #sidebar { border-right: solid #45475A; }
-.theme-catppuccin #cities, .theme-catppuccin #current, .theme-catppuccin #days, .theme-catppuccin #hourly-table, .theme-catppuccin #add-card { background: #313244; border: round #45475A; color: #CDD6F4; }
-.theme-catppuccin #statusbar { border-top: solid #45475A; color: #A6ADC8; }
-.theme-catppuccin .section, .theme-catppuccin #side-hint, .theme-catppuccin #hours, .theme-catppuccin #air { color: #A6ADC8; }
-.theme-catppuccin #busy { color: #CBA6F7; }
-
-.theme-tokyonight { background: #1A1B26; color: #C0CAF5; }
-.theme-tokyonight ListView > ListItem.-highlight { background: #7AA2F7; color: #1A1B26; }
-.theme-tokyonight #topbar { color: #7AA2F7; border-bottom: solid #3B4261; }
-.theme-tokyonight #sidebar { border-right: solid #3B4261; }
-.theme-tokyonight #cities, .theme-tokyonight #current, .theme-tokyonight #days, .theme-tokyonight #hourly-table, .theme-tokyonight #add-card { background: #292E42; border: round #3B4261; color: #C0CAF5; }
-.theme-tokyonight #statusbar { border-top: solid #3B4261; color: #A9B1D6; }
-.theme-tokyonight .section, .theme-tokyonight #side-hint, .theme-tokyonight #hours, .theme-tokyonight #air { color: #A9B1D6; }
-.theme-tokyonight #busy { color: #7AA2F7; }
 
 #pick-card {
     width: 70;
@@ -219,8 +250,8 @@ ListView > ListItem.-highlight {
     height: auto;
     max-height: 80%;
     padding: 1 2;
-    border: thick #7BD88F;
-    background: #122A1F;
+    border: thick $accent;
+    background: $card;
 }
 
 #matches {
@@ -228,8 +259,8 @@ ListView > ListItem.-highlight {
     min-height: 4;
     max-height: 12;
     margin: 1 0;
-    background: #0C1F17;
-    border: round #2F6B4C;
+    background: $card-2;
+    border: round $line;
 }
 
 #matches > ListItem {
@@ -237,8 +268,9 @@ ListView > ListItem.-highlight {
 }
 
 #matches > ListItem.-highlight {
-    background: #7BD88F;
-    color: #07140D;
+    background: $accent;
+    color: $ink;
+    text-style: bold;
 }
 
 #confirm-card {
@@ -246,14 +278,15 @@ ListView > ListItem.-highlight {
     max-width: 100%;
     height: auto;
     padding: 1 2;
-    border: thick #E06C75;
-    background: #2A1215;
+    border: thick $bad;
+    background: $card;
 }
 
 #confirm-city {
     height: auto;
     padding: 1 0;
-    color: #F5D6D8;
+    color: $foreground;
+    text-style: bold;
 }
 
 #help-card {
@@ -261,14 +294,14 @@ ListView > ListItem.-highlight {
     max-width: 100%;
     height: auto;
     padding: 1 2;
-    border: thick #7BD88F;
-    background: #122A1F;
+    border: thick $accent;
+    background: $card;
 }
 
 #help-keys {
     height: auto;
     margin: 1 0;
-    color: #DEF4E5;
+    color: $foreground;
 }
 
 #compare-card {
@@ -277,8 +310,8 @@ ListView > ListItem.-highlight {
     height: auto;
     max-height: 80%;
     padding: 1 2;
-    border: thick #61D7FF;
-    background: #0B1B24;
+    border: thick $info;
+    background: $card;
 }
 
 #compare-table {
@@ -286,15 +319,39 @@ ListView > ListItem.-highlight {
     min-height: 3;
     max-height: 16;
     margin: 1 0;
+    border: round $line;
+    background: $card;
+    color: $foreground;
 }
 
 /* narrow fallback: <64 cols, sidebar shrinks to keep details readable */
-.narrow #sidebar { width: 20; }
-.narrow #shell { padding: 0 1; }
-.narrow #details { padding: 0 1; }
-.narrow #topbar { content-align: left middle; }
-.narrow #side-hint { display: none; }
-.narrow #compare-card { width: 96%; }
+.narrow #sidebar {
+    width: 20;
+}
+
+.narrow #shell {
+    padding: 0 1;
+}
+
+.narrow #details {
+    padding: 0 0 0 1;
+}
+
+.narrow #topbar {
+    content-align: left middle;
+}
+
+.narrow #side-hint {
+    display: none;
+}
+
+.narrow .section {
+    padding: 0;
+}
+
+.narrow #compare-card {
+    width: 96%;
+}
 
 /* dialogs sit centred instead of pinned to the top-left corner */
 ModalScreen {
@@ -306,6 +363,7 @@ ModalScreen > Vertical {
     max-height: 100%;
 }
 
+/* The Channel keeps its broadcast look, independent of the app theme. */
 #channel {
     width: 100%;
     height: 1fr;

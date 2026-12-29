@@ -191,12 +191,85 @@ function windDirection(deg) {
   return names[Math.round(deg / 45) % 8];
 }
 function weatherText(code) { return WEATHER_TEXT[code] || "mixed weather"; }
+function conditionKind(code, isDay = true) {
+  if (code === 0 || code === 1) return isDay ? "clear" : "night";
+  if (code === 2) return isDay ? "partly" : "night";
+  if (code === 3) return "cloudy";
+  if (code === 45 || code === 48) return "fog";
+  if ([51, 53, 55, 56, 57].includes(code)) return "drizzle";
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return "snow";
+  if ([95, 96, 99].includes(code)) return "storm";
+  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return "rain";
+  return "cloudy";
+}
+const CLOUD_D = "M46 48H19a12 12 0 0 1-1.6-23.9A16 16 0 0 1 48 26a11 11 0 0 1-2 22z";
+function iconSvg(body) {
+  return `<svg class="wx-ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false">${body}</svg>`;
+}
+function cloudShape(cls = "cloud") {
+  return `<path class="${cls}" d="${CLOUD_D}"/>`;
+}
+function sunShape(cx, cy, r, inner, outer) {
+  let rays = "";
+  for (let i = 0; i < 8; i++) {
+    const a = Math.PI / 4 * i;
+    const x1 = (cx + Math.cos(a) * inner).toFixed(1);
+    const y1 = (cy + Math.sin(a) * inner).toFixed(1);
+    const x2 = (cx + Math.cos(a) * outer).toFixed(1);
+    const y2 = (cy + Math.sin(a) * outer).toFixed(1);
+    rays += `M${x1} ${y1}L${x2} ${y2}`;
+  }
+  return `<circle class="sun-disc" cx="${cx}" cy="${cy}" r="${r}"/><path class="sun-ray" d="${rays}"/>`;
+}
+function moonShape() {
+  return `<path class="moon" d="M32 8a16 16 0 0 0 24 24 24 24 0 1 1-24-24z"/>` +
+    `<circle class="moon-dot" cx="46" cy="13" r="1.9"/><circle class="moon-dot" cx="55" cy="22" r="1.3"/>` +
+    `<circle class="moon-dot" cx="57" cy="12" r="1"/>`;
+}
 function weatherIcon(code, isDay = true) {
-  if (code === 0 || code === 1) return isDay ? "☀" : "☾";
-  if ([2, 3, 45, 48].includes(code)) return "☁";
-  if ([71, 73, 75, 77, 85, 86].includes(code)) return "❄";
-  if ([95, 96, 99].includes(code)) return "⚡";
-  return "☂";
+  const kind = conditionKind(code, isDay);
+  if (kind === "clear") return iconSvg(sunShape(32, 32, 11, 18, 26));
+  if (kind === "night" && (code === 0 || code === 1)) return iconSvg(moonShape());
+  if (kind === "night") {
+    return iconSvg(`<g transform="translate(6 2) scale(.72)">${moonShape()}</g>` +
+      `<g transform="translate(4 10)">${cloudShape()}</g>`);
+  }
+  if (kind === "partly") {
+    return iconSvg(`${sunShape(21, 21, 8, 12.5, 16.5)}<g transform="translate(4 10)">${cloudShape()}</g>`);
+  }
+  if (kind === "cloudy") {
+    return iconSvg(`<g transform="translate(11 7) scale(.72)">${cloudShape("cloud cloud-back")}</g>` +
+      `<g transform="translate(-2 8)">${cloudShape()}</g>`);
+  }
+  if (kind === "fog") {
+    return iconSvg(`<g transform="translate(0 -6)">${cloudShape()}</g>` +
+      `<path class="fog" d="M13 50h38M18 57h30M24 64h18"/>`);
+  }
+  if (kind === "drizzle") {
+    return iconSvg(`<g transform="translate(0 -5)">${cloudShape()}</g>` +
+      `<path class="rain" d="M25 47l-1.6 5M37 47l-1.6 5M49 47l-1.6 5"/>`);
+  }
+  if (kind === "snow") {
+    return iconSvg(`<g transform="translate(0 -5)">${cloudShape()}</g>` +
+      `<circle class="snow" cx="24" cy="50" r="2.6"/><circle class="snow" cx="36" cy="56" r="2.6"/>` +
+      `<circle class="snow" cx="48" cy="50" r="2.6"/>`);
+  }
+  if (kind === "storm") {
+    return iconSvg(`<g transform="translate(0 -6)">${cloudShape()}</g>` +
+      `<path class="bolt" d="M34 41l-9 13h7l-3 10 11-14h-7l5-9z"/>`);
+  }
+  return iconSvg(`<g transform="translate(0 -5)">${cloudShape()}</g>` +
+    `<path class="rain" d="M24 47l-3 8M36 47l-3 8M48 47l-3 8"/>`);
+}
+const UI_ICONS = {
+  feels: `<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4.5 4.5 0 1 0 4 0Z"/><path d="M12 9v7"/>`,
+  humidity: `<path d="M12 3s6 6.3 6 10.2a6 6 0 0 1-12 0C6 9.3 12 3 12 3Z"/>`,
+  wind: `<path d="M3 8h10a3 3 0 1 0-3-3"/><path d="M3 12h15a3 3 0 1 1-3 3"/><path d="M3 16h8"/>`,
+  uv: `<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>`,
+  rain: `<path d="M7 15a4.5 4.5 0 0 1 .6-9 6 6 0 0 1 11.4 2A3.8 3.8 0 0 1 18 15H7Z"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3"/>`,
+};
+function uiIcon(name) {
+  return `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${UI_ICONS[name] || ""}</svg>`;
 }
 function aqiLabel(aqi) {
   if (aqi <= 20) return "good";
@@ -403,9 +476,15 @@ function setFooter() {
 
 function applyTheme() {
   document.documentElement.dataset.theme = state.config.theme;
-  const btn = $("#btn-theme");
-  if (btn) btn.textContent = `Theme: ${THEME_LABELS[state.config.theme]}`;
-  $("#btn-units").textContent = `°${state.config.units}`;
+  const themeBtn = $("#btn-theme");
+  const themeLbl = $("#theme-label") || (themeBtn && themeBtn.querySelector(".btn-lbl"));
+  if (themeLbl) themeLbl.textContent = `Theme: ${THEME_LABELS[state.config.theme]}`;
+  const unitsBtn = $("#btn-units");
+  const unitsLbl = unitsBtn && unitsBtn.querySelector(".btn-lbl");
+  if (unitsLbl) unitsLbl.textContent = `°${state.config.units}`;
+  const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta && bg) meta.setAttribute("content", bg);
 }
 
 function renderCities() {
@@ -418,13 +497,19 @@ function renderCities() {
     const forecast = state.forecasts.get(keyFor(city));
     const temp = forecast ? `<span class="city-temp">${formatTemp(forecast.temperatureC)}</span>` : "";
     const active = index === state.config.selected ? " active" : "";
+    const icon = forecast ? weatherIcon(forecast.code, forecast.isDay) : "";
+    const sub = city.admin && city.admin.toLowerCase() !== city.name.toLowerCase() ? city.admin : city.country;
     return `<li class="city-item${active}" data-index="${index}">
-      <span class="city-name" title="${esc(cityLabel(city))}">${esc(city.name)}</span>
+      <span class="city-ic" aria-hidden="true">${icon}</span>
+      <span class="city-meta">
+        <span class="city-name" title="${esc(cityLabel(city))}">${esc(city.name)}</span>
+        <span class="city-sub">${esc(sub || "")}</span>
+      </span>
       ${temp}
       <span class="city-btns">
-        <button class="icon-btn" data-act="up" data-index="${index}" title="Move up">↑</button>
-        <button class="icon-btn" data-act="down" data-index="${index}" title="Move down">↓</button>
-        <button class="icon-btn" data-act="remove" data-index="${index}" title="Remove city">✕</button>
+        <button class="icon-btn" data-act="up" data-index="${index}" title="Move up" aria-label="Move ${esc(city.name)} up">↑</button>
+        <button class="icon-btn" data-act="down" data-index="${index}" title="Move down" aria-label="Move ${esc(city.name)} down">↓</button>
+        <button class="icon-btn" data-act="remove" data-index="${index}" title="Remove city" aria-label="Remove ${esc(city.name)}">✕</button>
       </span>
     </li>`;
   }).join("");
@@ -452,9 +537,10 @@ function renderSelection() {
   const current = $("#current");
   renderCities();
   if (!city) {
-    current.innerHTML = isMobile()
-      ? `<p class="dim">No cities saved yet.<br><br>Tap <strong>＋ Add city</strong> to search Open-Meteo and add a city.<br>Current weather, air quality and forecasts will appear here.</p>`
-      : `<p class="dim">No cities saved yet.<br><br>Press <kbd>a</kbd> to search the Open-Meteo geocoder and add a city.<br>Current weather, air quality and forecasts will appear here.</p>`;
+    current.removeAttribute("data-cond");
+    current.innerHTML = `<span class="hero-glyph" aria-hidden="true">${weatherIcon(2, true)}</span>` + (isMobile()
+      ? `<p class="dim">No cities saved yet.<br><br>Tap <strong>Add city</strong> to search Open-Meteo and add a city.<br>Current weather, air quality and forecasts will appear here.</p>`
+      : `<p class="dim">No cities saved yet.<br><br>Press <kbd>a</kbd> to search the Open-Meteo geocoder and add a city.<br>Current weather, air quality and forecasts will appear here.</p>`);
     clearForecastPanels();
     setFooter();
     return;
@@ -463,16 +549,19 @@ function renderSelection() {
   const forecast = state.forecasts.get(key);
   const error = state.errors.get(key);
   if (!forecast) {
+    current.removeAttribute("data-cond");
     if (error) {
       const retryHint = isMobile()
-        ? "Check your connection, then tap <strong>↻ Refresh</strong> to retry."
+        ? "Check your connection, then tap <strong>Refresh</strong> to retry."
         : "Check your connection, then press <kbd>r</kbd> to retry.";
-      current.innerHTML = `<p class="place">${esc(cityLabel(city))}</p>
-        <p class="error-box">⚠ could not load the forecast</p>
+      current.innerHTML = `<span class="hero-glyph" aria-hidden="true">${weatherIcon(3, true)}</span>
+        <p class="place">${esc(cityLabel(city))}</p>
+        <p class="error-box"><span>⚠</span><span>could not load the forecast</span></p>
         <p class="dim">${esc(error)}</p>
         <p class="dim">${retryHint}</p>`;
     } else {
-      current.innerHTML = `<p class="place">${esc(cityLabel(city))}</p><p class="dim">Loading forecast…</p>`;
+      current.innerHTML = `<p class="place">${esc(cityLabel(city))}</p>
+        <div class="loading-row"><span class="spinner"></span><span>Loading forecast…</span></div>`;
     }
     $("#air").className = "air dim";
     $("#air").textContent = "—";
@@ -482,6 +571,7 @@ function renderSelection() {
     $("#hourly-wrap").hidden = true;
     $("#hours-strip").hidden = false;
     $("#hours-label").textContent = "NEXT HOURS";
+    $("#btn-hourly").textContent = isMobile() ? "Full table" : "h · full table";
     setFooter();
     return;
   }
@@ -489,22 +579,42 @@ function renderSelection() {
   setFooter();
 }
 
+function metricHtml(icon, label, value) {
+  return `<div class="metric"><span class="metric-ic">${uiIcon(icon)}</span>` +
+    `<span class="metric-text"><small>${label}</small><strong>${value}</strong></span></div>`;
+}
+
 function renderForecast(forecast, key) {
   const units = state.config.units;
   const city = selectedCity();
   const current = $("#current");
-  const trend = sparkline(forecast.hours.slice(0, 12).map((h) => h.temperatureC));
-  let html = `<p class="place">${esc(cityLabel(city))}</p>
-    <p class="temp-line"><span class="temp-big">${formatTemp(forecast.temperatureC, units)}</span>
-    <span class="sky">${weatherIcon(forecast.code, forecast.isDay)} ${weatherText(forecast.code)}</span></p>
-    <div class="meta">
-      <span>feels <strong>${formatTemp(forecast.feelsLikeC, units)}</strong></span>
-      <span><strong>${forecast.humidity}%</strong> humidity</span>
-      <span>wind <strong>${formatWind(forecast.windKmh, units)} ${windDirection(forecast.windDirection)}</strong></span>
-      <span>UV <strong>${Math.round(forecast.uv)}</strong></span>
-      <span><strong>${formatRain(forecast.precipitationMm, units)}</strong> now</span>
+  const today = forecast.days[0];
+  const localTime = forecast.currentTime.length >= 16 ? forecast.currentTime.slice(11, 16) : "";
+  const trendValues = forecast.hours.slice(0, 12).map((h) => h.temperatureC);
+  const trend = sparkline(trendValues);
+  const kind = conditionKind(forecast.code, forecast.isDay);
+  current.dataset.cond = kind;
+  let html = `<span class="hero-glyph" aria-hidden="true">${weatherIcon(forecast.code, forecast.isDay)}</span>
+    <p class="place">${esc(cityLabel(city))}${localTime ? ` <span class="dim">· ${localTime} local</span>` : ""}</p>
+    <div class="hero-main">
+      <span class="temp-big">${formatTemp(forecast.temperatureC, units)}</span>
+      <div class="hero-cond">
+        <span class="sky"><span class="sky-icon">${weatherIcon(forecast.code, forecast.isDay)}</span>${weatherText(forecast.code)}</span>
+        ${today ? `<span class="hi-lo">H ${formatTemp(today.highC, units)} · L ${formatTemp(today.lowC, units)}</span>` : ""}
+      </div>
+    </div>
+    <div class="metrics">
+      ${metricHtml("feels", "Feels like", formatTemp(forecast.feelsLikeC, units))}
+      ${metricHtml("humidity", "Humidity", `${forecast.humidity}%`)}
+      ${metricHtml("wind", "Wind", `${formatWind(forecast.windKmh, units)} ${windDirection(forecast.windDirection)}`)}
+      ${metricHtml("uv", "UV index", `${Math.round(forecast.uv)}`)}
+      ${metricHtml("rain", "Rain now", formatRain(forecast.precipitationMm, units))}
     </div>`;
-  if (trend) html += `<div class="spark">12h&nbsp;&nbsp;${trend}</div>`;
+  if (trend) {
+    const low = formatTemp(Math.min(...trendValues), units);
+    const high = formatTemp(Math.max(...trendValues), units);
+    html += `<div class="hero-foot"><span class="trend-label">12h trend</span><span class="spark">${trend}</span><span class="hi-lo">${low} → ${high}</span></div>`;
+  }
   if (state.errors.has(key)) {
     const fetched = state.fetchedAt.get(key);
     const when = fetched ? fetched.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "earlier";
@@ -517,39 +627,61 @@ function renderForecast(forecast, key) {
   if (air) {
     const cls = aqiClass(air.aqi);
     airEl.className = `air ${cls}`;
-    airEl.innerHTML = `<span class="aqi-badge">AQI ${air.aqi}</span> <strong>${aqiLabel(air.aqi)}</strong>
-      <span class="dim">· PM2.5 ${Math.round(air.pm2_5)} µg/m³ · PM10 ${Math.round(air.pm10)} µg/m³</span>`;
+    const pct = Math.max(4, Math.min(100, Math.round(air.aqi)));
+    airEl.innerHTML = `<div class="aqi-head">
+        <span class="aqi-badge">AQI ${air.aqi}</span>
+        <span class="aqi-word">${aqiLabel(air.aqi)}</span>
+        <span class="aqi-pols"><span>PM2.5 <strong>${Math.round(air.pm2_5)}</strong> µg/m³</span><span>PM10 <strong>${Math.round(air.pm10)}</strong> µg/m³</span></span>
+      </div>
+      <div class="aqi-meter" role="img" aria-label="Air quality index ${air.aqi}"><span class="aqi-fill" style="width:${pct}%"></span></div>`;
   } else {
     airEl.className = "air dim";
     airEl.textContent = "air quality unavailable";
   }
 
   const days = $("#days-body");
-  days.innerHTML = forecast.days.map((day) => `<tr>
-    <td class="num">${day.date.slice(5)} <span class="dim">${weekday(day.date)}</span></td>
-    <td>${weatherIcon(day.code)} ${weatherText(day.code)}</td>
-    <td class="num">${formatTemp(day.highC, units)}</td>
-    <td class="num">${formatTemp(day.lowC, units)}</td>
-    <td class="num">${day.precipitationChance}%</td>
-    <td class="num">${Math.round(day.uv)}</td>
-    <td class="num">${day.sunrise}–${day.sunset}</td>
-  </tr>`).join("");
+  const weekLow = forecast.days.length ? Math.min(...forecast.days.map((d) => d.lowC)) : 0;
+  const weekHigh = forecast.days.length ? Math.max(...forecast.days.map((d) => d.highC)) : 1;
+  const span = Math.max(0.1, weekHigh - weekLow);
+  days.innerHTML = forecast.days.map((day, index) => {
+    const left = Math.max(0, Math.min(100, ((day.lowC - weekLow) / span) * 100));
+    const width = Math.min(100 - left, Math.max(6, ((day.highC - day.lowC) / span) * 100));
+    return `<div class="day-row${index === 0 ? " today" : ""}" role="row">
+      <span class="day-name" role="cell"><strong>${weekday(day.date)}</strong><small>${day.date.slice(5)}</small></span>
+      <span class="day-sky" role="cell">${weatherIcon(day.code)}<span>${weatherText(day.code)}</span></span>
+      <span class="day-low num" role="cell">${formatTemp(day.lowC, units)}</span>
+      <span class="day-range" role="cell"><span class="range-track"><span class="range-fill" style="left:${left.toFixed(1)}%;width:${width.toFixed(1)}%"></span></span></span>
+      <span class="day-high num" role="cell">${formatTemp(day.highC, units)}</span>
+      <span class="day-rain" role="cell">${day.precipitationChance}%</span>
+      <span class="day-uv" role="cell">${Math.round(day.uv)}</span>
+      <span class="day-sun" role="cell">${day.sunrise}–${day.sunset}</span>
+    </div>`;
+  }).join("");
 
   const hours = forecast.hours;
   $("#hours-strip").innerHTML = hours.length
-    ? hours.slice(0, 6).map((hour) => `<div class="hour-chip">
+    ? hours.slice(0, 6).map((hour, index) => {
+      const hourNum = Number(hour.time.slice(11, 13));
+      const isDay = hourNum >= 6 && hourNum < 18;
+      const rain = hour.precipitationChance;
+      return `<div class="hour-chip${index === 0 ? " now" : ""}">
         <div class="t">${hour.time.slice(-5)}</div>
-        <div class="i">${weatherIcon(hour.code, hour.time.slice(11, 13) >= "06" && hour.time.slice(11, 13) < "18")}</div>
+        <div class="i">${weatherIcon(hour.code, isDay)}</div>
         <div class="v">${formatTemp(hour.temperatureC, units)}</div>
-        <div class="r">${hour.precipitationChance}% rain</div>
-      </div>`).join("")
+        <div class="r"><span>${rain}%</span><span class="rainbar"><i style="width:${rain}%"></i></span></div>
+      </div>`;
+    }).join("")
     : `<p class="dim">No hourly data</p>`;
-  $("#hourly-body").innerHTML = hours.map((hour) => `<tr>
-    <td class="num">${hour.time.slice(-5)}</td>
-    <td>${weatherIcon(hour.code)} ${weatherText(hour.code)}</td>
-    <td class="num">${formatTemp(hour.temperatureC, units)}</td>
-    <td class="num">${hour.precipitationChance}%</td>
-  </tr>`).join("");
+  $("#hourly-body").innerHTML = hours.map((hour) => {
+    const hourNum = Number(hour.time.slice(11, 13));
+    const isDay = hourNum >= 6 && hourNum < 18;
+    return `<tr>
+      <td class="num">${hour.time.slice(-5)}</td>
+      <td>${weatherIcon(hour.code, isDay)} ${weatherText(hour.code)}</td>
+      <td class="num">${formatTemp(hour.temperatureC, units)}</td>
+      <td class="num">${hour.precipitationChance}%</td>
+    </tr>`;
+  }).join("");
   setHourlyVisibility(hours.length);
 }
 
@@ -752,13 +884,13 @@ function openCompare() {
     if (!forecast) return `<tr><td>${esc(city.name)}</td><td>loading</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>`;
     return `<tr>
       <td>${esc(city.name)}</td>
-      <td class="num">${formatTemp(forecast.temperatureC)}</td>
-      <td>${weatherText(forecast.code)}</td>
+      <td class="num"><strong>${formatTemp(forecast.temperatureC)}</strong></td>
+      <td>${weatherIcon(forecast.code, forecast.isDay)} ${weatherText(forecast.code)}</td>
       <td class="num">${formatTemp(forecast.feelsLikeC)}</td>
       <td class="num">${forecast.humidity}%</td>
       <td class="num">${formatWind(forecast.windKmh)}</td>
       <td class="num">${formatRain(forecast.precipitationMm)}</td>
-      <td class="num">${air ? air.aqi : "—"}</td>
+      <td class="num">${air ? `<span class="${aqiClass(air.aqi)}">${air.aqi}</span>` : "—"}</td>
     </tr>`;
   }).join("");
   if (!rows) {
@@ -783,10 +915,10 @@ function openHelp() {
   if (isMobile()) {
     const tips = [
       ["Tap a city", "switch saved city"], ["Swipe left / right", "next or previous city"],
-      ["＋ Add city", "search and add a city"], ["↻ Refresh", "reload weather now"],
+      ["Add city", "search and add a city"], ["Refresh", "reload weather now"],
       ["°C / °F", "switch units"], ["Theme", "cycle colour themes"],
-      ["▦ All cities", "compare saved cities"], ["📺 The Channel", "forecast broadcast mode"],
-      ["Swipe / controls", "change Channel segments · ✕ Close exits"],
+      ["All cities", "compare saved cities"], ["The Channel", "forecast broadcast mode"],
+      ["Swipe / controls", "change Channel segments · Close exits"],
     ];
     openModal(`
       <h2>TOUCH GUIDE</h2>

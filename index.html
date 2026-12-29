@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -19,32 +20,49 @@
 <body>
 <header class="topbar">
   <a class="brand" href="about.html" title="About Weatui">
-    <span class="brand-mark" aria-hidden="true">☀</span>
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 48 48">
+        <circle class="bm-sun" cx="19" cy="17" r="7"/>
+        <path class="bm-cloud" d="M14 37h20a8.5 8.5 0 0 0 1.2-16.9A12.5 12.5 0 0 0 12 18a9.5 9.5 0 0 0 2 19z"/>
+      </svg>
+    </span>
     <span class="brand-text">
-      <strong>WEATUI</strong>
+      <strong>Weatui</strong>
       <small>open weather, no account</small>
     </span>
   </a>
   <nav class="actions" aria-label="Actions">
-    <button id="btn-add" class="primary" title="Add a city (a)">＋ Add city</button>
-    <button id="btn-refresh" title="Refresh now (r)">↻ Refresh</button>
-    <button id="btn-units" title="Celsius / Fahrenheit (u)">°C</button>
-    <button id="btn-theme" title="Cycle theme (t)">Theme</button>
-    <button id="btn-compare" title="Compare all cities (v)">▦ All cities</button>
-    <button id="btn-channel" title="The Channel (c)">📺 The Channel</button>
-    <button id="btn-help" title="Keyboard help (?)">?</button>
+    <button id="btn-add" class="primary" title="Add a city (a)">
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
+      <span class="btn-lbl">Add city</span>
+    </button>
+    <button id="btn-refresh" title="Refresh now (r)">
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13 3v3h-3"/></svg>
+      <span class="btn-lbl">Refresh</span>
+    </button>
+    <button id="btn-units" title="Celsius / Fahrenheit (u)"><span class="btn-lbl">°C</span></button>
+    <button id="btn-theme" title="Cycle theme (t)"><span class="btn-lbl" id="theme-label">Theme</span></button>
+    <button id="btn-compare" title="Compare all cities (v)">
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.2" y="2.2" width="4.6" height="4.6" rx="1"/><rect x="9.2" y="2.2" width="4.6" height="4.6" rx="1"/><rect x="2.2" y="9.2" width="4.6" height="4.6" rx="1"/><rect x="9.2" y="9.2" width="4.6" height="4.6" rx="1"/></svg>
+      <span class="btn-lbl">All cities</span>
+    </button>
+    <button id="btn-channel" title="The Channel (c)">
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="4.2" width="12.4" height="8" rx="1.8"/><path d="M5.4 2l2.6 2.2L10.6 2M5.5 14h5"/></svg>
+      <span class="btn-lbl">The Channel</span>
+    </button>
+    <button id="btn-help" class="help-btn" title="Keyboard help (?)" aria-label="Keyboard help">?</button>
   </nav>
 </header>
 
 <div class="shell">
   <aside class="sidebar" aria-label="Saved cities">
     <div class="section-head">
-      <h2>CITIES</h2>
+      <h2>Saved cities</h2>
       <span class="count" id="city-count">0 / 24</span>
     </div>
     <ul class="city-list" id="cities"></ul>
     <div class="empty-cities" id="empty-cities">
-      <p>No cities saved yet.</p>
+      <p class="empty-title">No cities saved yet</p>
       <p class="desktop-only">Press <kbd>a</kbd> to search Open-Meteo and add one.</p>
       <p class="mobile-only">Tap <strong>＋ Add city</strong> to search Open-Meteo and add one.</p>
     </div>
@@ -60,42 +78,51 @@
     <div class="busy" id="busy" hidden>⟳ refreshing weather…</div>
 
     <section class="panel current-panel" aria-labelledby="current-label">
-      <h2 class="section-label" id="current-label">CURRENT</h2>
+      <div class="panel-head">
+        <h2 class="section-label" id="current-label">Current conditions</h2>
+      </div>
       <div id="current" class="current">
         <p class="dim">Loading…</p>
       </div>
     </section>
 
-    <section class="panel" aria-labelledby="air-label">
-      <h2 class="section-label" id="air-label">AIR QUALITY</h2>
-      <div id="air" class="air dim">—</div>
-    </section>
+    <div class="card-grid">
+      <section class="panel air-panel" aria-labelledby="air-label">
+        <h2 class="section-label" id="air-label">Air quality</h2>
+        <div id="air" class="air dim">—</div>
+      </section>
 
-    <section class="panel" aria-labelledby="days-label">
-      <h2 class="section-label" id="days-label">NEXT 7 DAYS</h2>
-      <div class="table-wrap">
-        <table class="weather-table" id="days">
-          <thead>
-            <tr><th>Day</th><th>Sky</th><th>High</th><th>Low</th><th>Rain</th><th>UV</th><th>Sun</th></tr>
-          </thead>
-          <tbody id="days-body"></tbody>
-        </table>
-      </div>
-    </section>
+      <section class="panel hours-panel" aria-labelledby="hours-label">
+        <div class="section-head">
+          <h2 class="section-label" id="hours-label">Next hours</h2>
+          <button class="mini" id="btn-hourly" title="Toggle full 24-hour table">Full table</button>
+        </div>
+        <div id="hours-strip" class="hours-strip"></div>
+        <div class="table-wrap" id="hourly-wrap" hidden>
+          <table class="weather-table" id="hourly-table">
+            <thead>
+              <tr><th>Time</th><th>Sky</th><th>Temp</th><th>Rain</th></tr>
+            </thead>
+            <tbody id="hourly-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
 
-    <section class="panel" aria-labelledby="hours-label">
-      <div class="section-head">
-        <h2 class="section-label" id="hours-label">NEXT HOURS</h2>
-        <button class="mini" id="btn-hourly" title="Toggle full 24-hour table">Full table</button>
-      </div>
-      <div id="hours-strip" class="hours-strip"></div>
-      <div class="table-wrap" id="hourly-wrap" hidden>
-        <table class="weather-table" id="hourly-table">
-          <thead>
-            <tr><th>Time</th><th>Sky</th><th>Temp</th><th>Rain</th></tr>
-          </thead>
-          <tbody id="hourly-body"></tbody>
-        </table>
+    <section class="panel days-panel" aria-labelledby="days-label">
+      <h2 class="section-label" id="days-label">7-day forecast</h2>
+      <div class="days" id="days" role="table" aria-label="7-day forecast">
+        <div class="days-head" role="row">
+          <span role="columnheader">Day</span>
+          <span role="columnheader">Sky</span>
+          <span role="columnheader" class="num">Low</span>
+          <span role="columnheader">Range</span>
+          <span role="columnheader" class="num">High</span>
+          <span role="columnheader">Rain</span>
+          <span role="columnheader">UV</span>
+          <span role="columnheader">Sun</span>
+        </div>
+        <div class="days-body" id="days-body" role="rowgroup"></div>
       </div>
     </section>
   </main>

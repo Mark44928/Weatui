@@ -12,6 +12,7 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.css.query import NoMatches
 from textual.screen import ModalScreen
+from textual.theme import Theme
 from textual.widgets import DataTable, Input, Label, ListItem, ListView, Static
 
 from .store import THEMES, Store
@@ -33,6 +34,80 @@ from .weather import (
     weather_text,
     wind_direction,
 )
+
+THEME_PALETTES: dict[str, dict[str, str]] = {
+    "greenit": {
+        "bg": "#0C1F17", "card": "#122A1F", "card2": "#0F241B", "line": "#2F6B4C",
+        "fg": "#DEF4E5", "muted": "#9CB8A3", "dim": "#6F917B",
+        "accent": "#7BD88F", "accent2": "#5BBF7A", "ink": "#07140D",
+        "good": "#8FE39F", "warn": "#F2D14E", "bad": "#FF6B6B", "info": "#7CC7FF",
+    },
+    "bluney": {
+        "bg": "#0E1B2E", "card": "#122A46", "card2": "#0F233A", "line": "#2C4E78",
+        "fg": "#E3EFF9", "muted": "#9DB8D2", "dim": "#6E88A6",
+        "accent": "#7DBBFF", "accent2": "#5A9BE0", "ink": "#07101E",
+        "good": "#8FE3B0", "warn": "#F2D14E", "bad": "#FF6B6B", "info": "#8FD3FF",
+    },
+    "yellen": {
+        "bg": "#171408", "card": "#24200C", "card2": "#1C1809", "line": "#6E5B25",
+        "fg": "#F3E8B8", "muted": "#A79765", "dim": "#7C6E46",
+        "accent": "#F2D14E", "accent2": "#D9A62E", "ink": "#171408",
+        "good": "#C7D46A", "warn": "#F5A55B", "bad": "#FF7B6B", "info": "#8FD3FF",
+    },
+    "gruvbox": {
+        "bg": "#282828", "card": "#3C3836", "card2": "#32302F", "line": "#504945",
+        "fg": "#EBDBB2", "muted": "#BDAE93", "dim": "#928374",
+        "accent": "#FABD2F", "accent2": "#FE8019", "ink": "#282828",
+        "good": "#B8BB26", "warn": "#FE8019", "bad": "#FB4934", "info": "#83A598",
+    },
+    "catppuccin": {
+        "bg": "#1E1E2E", "card": "#313244", "card2": "#181825", "line": "#45475A",
+        "fg": "#CDD6F4", "muted": "#A6ADC8", "dim": "#7F849C",
+        "accent": "#CBA6F7", "accent2": "#B4BEFE", "ink": "#1E1E2E",
+        "good": "#A6E3A1", "warn": "#F9E2AF", "bad": "#F38BA8", "info": "#89DCEB",
+    },
+    "tokyonight": {
+        "bg": "#1A1B26", "card": "#292E42", "card2": "#16161E", "line": "#3B4261",
+        "fg": "#C0CAF5", "muted": "#9AA5CE", "dim": "#565F89",
+        "accent": "#7AA2F7", "accent2": "#BB9AF7", "ink": "#16161E",
+        "good": "#9ECE6A", "warn": "#E0AF68", "bad": "#F7768E", "info": "#7DCFFF",
+    },
+    "mono": {
+        "bg": "#0B0B0B", "card": "#161616", "card2": "#111111", "line": "#444444",
+        "fg": "#F0F0F0", "muted": "#BBBBBB", "dim": "#777777",
+        "accent": "#FFFFFF", "accent2": "#CCCCCC", "ink": "#000000",
+        "good": "#DDDDDD", "warn": "#E0E0E0", "bad": "#FFFFFF", "info": "#CCCCCC",
+    },
+}
+
+
+def _build_theme(name: str, palette: dict[str, str]) -> Theme:
+    return Theme(
+        name=name,
+        primary=palette["accent"],
+        secondary=palette["accent2"],
+        accent=palette["accent"],
+        foreground=palette["fg"],
+        background=palette["bg"],
+        surface=palette["card"],
+        panel=palette["card"],
+        success=palette["good"],
+        warning=palette["warn"],
+        error=palette["bad"],
+        dark=True,
+        variables={
+            "card": palette["card"],
+            "card-2": palette["card2"],
+            "line": palette["line"],
+            "muted": palette["muted"],
+            "dim": palette["dim"],
+            "ink": palette["ink"],
+            "good": palette["good"],
+            "warn": palette["warn"],
+            "bad": palette["bad"],
+            "info": palette["info"],
+        },
+    )
 
 
 class AddCityScreen(ModalScreen[str | None]):
@@ -118,13 +193,18 @@ class HelpScreen(ModalScreen[None]):
     ]
 
     def compose(self) -> ComposeResult:
+        theme = self.app.current_theme
+        accent = theme.accent or theme.primary or "#7BD88F"
+        fg = theme.foreground
         with Vertical(id="help-card"):
             yield Static("KEYS", id="add-title")
             keys = Text()
-            keys.append(" ↑ / ↓       choose a saved city\n")
+            keys.append(" ↑ / ↓", style=f"bold {accent}")
+            keys.append("       choose a saved city\n", style=fg)
             for binding in self.app.BINDINGS:
                 key = binding.key_display or binding.key
-                keys.append(f" {key:<14}{binding.description}\n")
+                keys.append(f" {key:<11}", style=f"bold {accent}")
+                keys.append(f" {binding.description}\n", style=fg)
             yield Static(keys, id="help-keys")
             yield Static("Esc / q close", id="add-hint")
 
@@ -366,6 +446,9 @@ class WeatuiApp(App[None]):
     def __init__(self, store: Store | None = None) -> None:
         super().__init__()
         self.store = store or Store()
+        for name, palette in THEME_PALETTES.items():
+            self.register_theme(_build_theme(name, palette))
+        self.theme = self.store.config.theme
         self.forecasts: dict[tuple[float, float], Forecast] = {}
         self.air: dict[tuple[float, float], Air] = {}
         self._errors: dict[tuple[float, float], str] = {}
@@ -417,24 +500,50 @@ class WeatuiApp(App[None]):
         for screen in self.screen_stack:
             screen.set_class(narrow, "narrow")
 
+    def _colors(self) -> dict[str, str]:
+        theme = self.current_theme
+        variables = theme.variables
+        foreground = theme.foreground
+        return {
+            "accent": theme.accent or theme.primary or "#7BD88F",
+            "fg": foreground,
+            "muted": variables.get("muted", foreground),
+            "dim": variables.get("dim", variables.get("muted", foreground)),
+            "good": theme.success or "#8FE39F",
+            "warn": theme.warning or "#F2D14E",
+            "bad": theme.error or "#FF6B6B",
+            "info": variables.get("info", theme.accent or "#7CC7FF"),
+        }
+
+    def _topbar_text(self) -> Text:
+        colors = self._colors()
+        text = Text(no_wrap=True, overflow="ellipsis")
+        text.append(" WEATUI", style=f"bold {colors['accent']}")
+        text.append("  ·  open weather, no account", style=colors["muted"])
+        text.append(f"  ·  {self.store.config.theme.title()} theme", style=colors["dim"])
+        return text
+
     def _footer_text(self) -> Text:
+        colors = self._colors()
         if self.store.config.cities:
             city = self.store.config.cities[self.store.config.selected]
             updated = self._last_update.strftime("%H:%M") if self._last_update else "waiting"
-            return Text(
-                f"{city.name} · {self.store.config.units} · {updated} · © Open-Meteo.com (CC BY 4.0)",
-                style="dim",
+            text = Text()
+            text.append(f" {city.name}", style=f"bold {colors['accent']}")
+            text.append(
+                f" · {self.store.config.units} · {updated} · © Open-Meteo.com (CC BY 4.0)",
+                style=colors["muted"],
             )
+            return text
         return Text(
             "No cities yet · press a to add one · © Open-Meteo.com (CC BY 4.0)",
-            style="dim",
+            style=colors["muted"],
         )
 
     def _apply_theme(self) -> None:
-        base = self.screen_stack[0] if self.screen_stack else self.screen
-        for theme in THEMES:
-            base.remove_class(f"theme-{theme}")
-        base.add_class(f"theme-{self.store.config.theme}")
+        self.theme = self.store.config.theme
+        if self._shell_ready():
+            self.query_one("#topbar", Static).update(self._topbar_text())
 
     def _shell_ready(self) -> bool:
         try:
@@ -459,20 +568,23 @@ class WeatuiApp(App[None]):
     def _render_selection(self) -> None:
         if not self._shell_ready():
             return
+        colors = self._colors()
         cities = self.store.config.cities
         if not cities:
-            self.query_one("#current", Static).update(
-                Text(
-                    "No cities saved yet.\n\n"
-                    "Press a to search the Open-Meteo geocoder and add a city.\n"
-                    "Current weather, air quality and forecasts will appear here.",
-                    style="dim",
-                )
+            current = Text()
+            current.append("No cities saved yet.\n\n", style=f"bold {colors['fg']}")
+            current.append("Press ", style=colors["muted"])
+            current.append("a", style=f"bold {colors['accent']}")
+            current.append(" to search the Open-Meteo geocoder and add a city.\n", style=colors["muted"])
+            current.append(
+                "Current weather, air quality and forecasts will appear here.",
+                style=colors["dim"],
             )
+            self.query_one("#current", Static).update(current)
             self.query_one("#days", DataTable).clear(columns=True)
             self.query_one("#hours", Static).update("")
             self._set_hours_visibility(None)
-            self.query_one("#air", Static).update(Text("—", style="dim"))
+            self.query_one("#air", Static).update(Text("—", style=colors["dim"]))
             self.query_one("#statusbar", Static).update(self._footer_text())
             return
         city = cities[self.store.config.selected]
@@ -483,49 +595,100 @@ class WeatuiApp(App[None]):
         if forecast is None:
             if error:
                 text = Text()
-                text.append(f"{city.label}\n\n", style="bold")
-                text.append("⚠  could not load the forecast\n", style="bold red")
-                text.append(f"{error}\n\n", style="dim")
-                text.append("Check your connection, then press r to retry.", style="dim")
+                text.append(f"{city.label}\n\n", style=f"bold {colors['fg']}")
+                text.append("⚠  could not load the forecast\n", style=f"bold {colors['bad']}")
+                text.append(f"{error}\n\n", style=colors["dim"])
+                text.append("Check your connection, then press ", style=colors["muted"])
+                text.append("r", style=f"bold {colors['accent']}")
+                text.append(" to retry.", style=colors["muted"])
                 current.update(text)
             else:
-                current.update(f"{city.label}\n\nLoading forecast…")
+                text = Text()
+                text.append(city.label, style=f"bold {colors['fg']}")
+                text.append("\n\nLoading forecast…", style=colors["dim"])
+                current.update(text)
             self.query_one("#days", DataTable).clear(columns=True)
             self.query_one("#hours", Static).update("")
             self._set_hours_visibility(None)
-            self.query_one("#air", Static).update(Text("—", style="dim"))
+            self.query_one("#air", Static).update(Text("—", style=colors["dim"]))
         else:
             self._render_forecast(city, forecast)
         self.query_one("#statusbar", Static).update(self._footer_text())
 
+    def _hour_strip(self, forecast: Forecast, units: str) -> Text:
+        colors = self._colors()
+        hours = forecast.hours[:6]
+        if not hours:
+            return Text("No hourly data", style=colors["dim"])
+        width = 10
+        rows = [Text(), Text(), Text(), Text()]
+        for hour in hours:
+            time_label = hour.time[-5:] if len(hour.time) >= 5 else hour.time
+            rows[0].append(f"{time_label:^{width}}", style=colors["muted"])
+            rows[1].append(f"{weather_icon(hour.code):^{width}}", style=f"bold {colors['accent']}")
+            rows[2].append(
+                f"{format_temp(hour.temperature_c, units):^{width}}",
+                style=f"bold {colors['fg']}",
+            )
+            rain_style = f"bold {colors['info']}" if hour.precipitation_chance >= 30 else colors["dim"]
+            rows[3].append(f"{hour.precipitation_chance}%".center(width), style=rain_style)
+        strip = Text()
+        for index, row in enumerate(rows):
+            if index:
+                strip.append("\n")
+            strip.append_text(row)
+        return strip
+
     def _render_forecast(self, city: City, forecast: Forecast) -> None:
         units = self.store.config.units
+        colors = self._colors()
+        accent = colors["accent"]
+        fg = colors["fg"]
+        muted = colors["muted"]
+        dim = colors["dim"]
         current = Text()
-        current.append(f"{city.label}\n\n", style="bold")
-        current.append(f"{format_temp(forecast.temperature_c, units)}", style="bold")
+        current.append(city.label, style=f"bold {fg}")
+        if len(forecast.current_time) >= 16:
+            current.append(f"   {forecast.current_time[11:16]} local", style=dim)
+        current.append("\n\n")
+        current.append(format_temp(forecast.temperature_c, units), style=f"bold {accent}")
         current.append(
-            f"  ·  {weather_icon(forecast.code, forecast.is_day)} {weather_text(forecast.code)}\n",
-            style="",
+            f"   {weather_icon(forecast.code, forecast.is_day)} {weather_text(forecast.code)}",
+            style=f"bold {fg}",
         )
-        current.append(
-            f"feels {format_temp(forecast.feels_like_c, units)}  ·  "
-            f"{forecast.humidity}% humidity  ·  "
-            f"{format_wind(forecast.wind_kmh, units)} {wind_direction(forecast.wind_direction)}  ·  "
-            f"UV {forecast.uv:.0f}\n",
-            style="dim",
-        )
-        current.append(f"{format_rain(forecast.precipitation_mm, units)} now", style="dim")
+        current.append("\n\n")
+
+        def metric(label: str, value: str) -> None:
+            current.append(f"{label} ", style=dim)
+            current.append(value, style=f"bold {fg}")
+
+        metric("Feels like", format_temp(forecast.feels_like_c, units))
+        current.append("  ·  ", style=dim)
+        metric("Humidity", f"{forecast.humidity}%")
+        current.append("  ·  ", style=dim)
+        metric("UV", f"{forecast.uv:.0f}")
+        current.append("\n")
+        metric("Wind", f"{format_wind(forecast.wind_kmh, units)} {wind_direction(forecast.wind_direction)}")
+        current.append("  ·  ", style=dim)
+        metric("Rain now", format_rain(forecast.precipitation_mm, units))
+
         key = (city.latitude, city.longitude)
         if key in self._errors:
             fetched = self._fetched_at.get(key)
             when = fetched.strftime("%H:%M") if fetched else "earlier"
             current.append(
-                f"\n⚠  last refresh failed — showing cached data from {when}",
-                style="yellow",
+                f"\n\n⚠  last refresh failed — showing cached data from {when}",
+                style=colors["warn"],
             )
-        trend = sparkline([hour.temperature_c for hour in forecast.hours[:12]])
+        temps = [hour.temperature_c for hour in forecast.hours[:12]]
+        trend = sparkline(temps)
         if trend:
-            current.append(f"\n12h  {trend}", style="dim")
+            current.append("\n\n12h trend", style=dim)
+            current.append(
+                f"  {format_temp(min(temps), units)} → {format_temp(max(temps), units)}",
+                style=muted,
+            )
+            current.append(f"   {trend}", style=f"bold {accent}")
         self.query_one("#current", Static).update(current)
         self._render_air(key)
 
@@ -533,34 +696,38 @@ class WeatuiApp(App[None]):
         table.clear(columns=True)
         table.add_columns("Day", "Sky", "High", "Low", "Rain", "UV", "Sun")
         for day in forecast.days:
+            try:
+                day_label = datetime.fromisoformat(day.date).strftime("%a")
+            except ValueError:
+                day_label = day.date[5:]
+            uv = day.uv
+            uv_style = f"bold {colors['bad']}" if uv >= 8 else (colors["warn"] if uv >= 6 else fg)
+            rain_style = f"bold {colors['info']}" if day.precipitation_chance >= 40 else muted
             table.add_row(
-                day.date[5:],
-                f"{weather_icon(day.code)} {weather_text(day.code)}",
-                format_temp(day.high_c, units),
-                format_temp(day.low_c, units),
-                f"{day.precipitation_chance}%",
-                f"{day.uv:.0f}",
-                f"{day.sunrise}–{day.sunset}",
+                Text(day_label, style=f"bold {fg}"),
+                Text(f"{weather_icon(day.code)} {weather_text(day.code)}", style=fg),
+                Text(format_temp(day.high_c, units), style=f"bold {accent}"),
+                Text(format_temp(day.low_c, units), style=colors["info"]),
+                Text(f"{day.precipitation_chance}%", style=rain_style),
+                Text(f"{day.uv:.0f}", style=uv_style),
+                Text(f"{day.sunrise}–{day.sunset}", style=dim),
             )
-        hours = "   ".join(
-            f"{hour.time[-5:]} {weather_icon(hour.code)} "
-            f"{format_temp(hour.temperature_c, units)} {hour.precipitation_chance}%"
-            for hour in forecast.hours[:6]
-        )
-        self.query_one("#hours", Static).update(hours or "No hourly data")
+        self.query_one("#hours", Static).update(self._hour_strip(forecast, units))
         self._render_hourly_table(forecast, units)
         self._set_hours_visibility(forecast)
 
     def _render_hourly_table(self, forecast: Forecast, units: str) -> None:
+        colors = self._colors()
         table = self.query_one("#hourly-table", DataTable)
         table.clear(columns=True)
         table.add_columns("Time", "Sky", "Temp", "Rain")
         for hour in forecast.hours:
+            rain_style = f"bold {colors['info']}" if hour.precipitation_chance >= 40 else colors["muted"]
             table.add_row(
-                hour.time[-5:],
-                f"{weather_icon(hour.code)} {weather_text(hour.code)}",
-                format_temp(hour.temperature_c, units),
-                f"{hour.precipitation_chance}%",
+                Text(hour.time[-5:], style=f"bold {colors['fg']}"),
+                Text(f"{weather_icon(hour.code)} {weather_text(hour.code)}", style=colors["fg"]),
+                Text(format_temp(hour.temperature_c, units), style=f"bold {colors['accent']}"),
+                Text(f"{hour.precipitation_chance}%", style=rain_style),
             )
 
     def _set_hours_visibility(self, forecast: Forecast | None) -> None:
@@ -583,22 +750,28 @@ class WeatuiApp(App[None]):
             table.styles.display = "none"
 
     def _render_air(self, key: tuple[float, float]) -> None:
+        colors = self._colors()
         widget = self.query_one("#air", Static)
         air = self.air.get(key)
         if air is None:
-            widget.update(Text("air quality unavailable", style="dim"))
+            widget.update(Text("air quality unavailable", style=colors["dim"]))
             return
         style = aqi_style(air.aqi)
+        filled = max(0, min(10, round(air.aqi / 10)))
+        gauge = "█" * filled + "░" * (10 - filled)
         text = Text()
         text.append(f"AQI {air.aqi}", style=f"bold {style}")
         text.append(f" · {aqi_label(air.aqi)}", style=style)
-        text.append(f"  ·  PM2.5 {air.pm2_5:.0f} µg/m³  ·  PM10 {air.pm10:.0f} µg/m³", style="dim")
+        text.append(f"   {gauge}", style=style)
+        text.append("\n")
+        text.append(f"PM2.5 {air.pm2_5:.0f} µg/m³", style=colors["muted"])
+        text.append(f"   ·   PM10 {air.pm10:.0f} µg/m³", style=colors["muted"])
         widget.update(text)
 
     def _set_status(self, message: str) -> None:
         if not self._shell_ready():
             return
-        self.query_one("#statusbar", Static).update(Text(message, style="dim"))
+        self.query_one("#statusbar", Static).update(Text(message, style=self._colors()["muted"]))
 
     def _set_busy(self, busy: bool) -> None:
         self._busy = busy
@@ -607,7 +780,7 @@ class WeatuiApp(App[None]):
         widget = self.query_one("#busy", Static)
         if busy:
             widget.styles.display = "block"
-            widget.update(Text("⟳ refreshing weather…", style="bold"))
+            widget.update(Text("⟳ refreshing weather…", style=f"bold {self._colors()['accent']}"))
         else:
             widget.styles.display = "none"
             widget.update("")
