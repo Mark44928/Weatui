@@ -3,22 +3,19 @@
 [![CI](https://github.com/Mark44928/Weatui/actions/workflows/ci.yml/badge.svg)](https://github.com/Mark44928/Weatui/actions/workflows/ci.yml)
 [![Pages](https://github.com/Mark44928/Weatui/actions/workflows/pages.yml/badge.svg)](https://github.com/Mark44928/Weatui/actions/workflows/pages.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-
-**Friendly terminal weather TUI powered by Open-Meteo — saved cities, current conditions, 7-day + hourly forecast — plus a full browser app (Weatui Web). No API key.**
-
-Built with Python + Textual. Works on Termux and Linux.
-
-<p align="center"><img src="docs/screenshot-weather.png" width="720" alt="Weatui weather screen"></p>
-
-[![CI](https://github.com/Mark44928/Weatui/actions/workflows/ci.yml/badge.svg)](https://github.com/Mark44928/Weatui/actions/workflows/ci.yml)
-[![Pages](https://img.shields.io/badge/site-GitHub%20Pages-7DBBFF)](https://mark44928.github.io/Weatui/)
+[![Pages site](https://img.shields.io/badge/site-GitHub%20Pages-7DBBFF)](https://mark44928.github.io/Weatui/)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Textual](https://img.shields.io/badge/Textual-1.0%2B-5e5ce6)
-![License](https://img.shields.io/badge/license-MIT-green)
+
+A terminal weather app for Open-Meteo. Keep a list of cities, read current conditions, and check the 7-day and hourly forecast without leaving the shell. There is also a browser version, Weatui Web, which covers the same ground in a page.
+
+No API key, no account, no telemetry. Written in Python with Textual; runs on Termux and Linux.
 
 <!-- screenshots -->
 
 ## Screenshots
+
+<p align="center"><img src="docs/screenshot-weather.png" width="720" alt="Weatui weather screen"></p>
 
 ## Quick start
 
@@ -27,7 +24,7 @@ pipx install git+https://github.com/Mark44928/Weatui.git
 weatui
 ```
 
-Or:
+Or clone it and use the install script:
 
 ```bash
 git clone https://github.com/Mark44928/Weatui
@@ -38,7 +35,7 @@ weatui
 
 ## Weatui Web
 
-The same weather app in your browser: saved cities, air quality, 7-day/hourly forecasts, compare table, 7 themes and The Channel broadcast mode.
+The browser build has saved cities, air quality, the 7-day and hourly forecasts, the compare table, the 7 themes and The Channel broadcast mode.
 
 - Live: <https://mark44928.github.io/Weatui/>
 - Locally: `python3 -m weatui --web` (or `make web`) and open <http://127.0.0.1:8000/>
@@ -46,20 +43,18 @@ The same weather app in your browser: saved cities, air quality, 7-day/hourly fo
 
 ## Features
 
-- saved cities in a readable JSON config
-- current conditions, feels-like, humidity, wind, UV and rain
-- dedicated air-quality panel (European AQI + PM2.5 / PM10)
-- 12-hour temperature sparkline + next 7 days and next 6 hours
-- full 24-hour hourly table on demand (`h`)
-- city search with proper match picking
-- all-cities compare table
-- **The Channel mode (`c`)** — a nostalgic The Weather Channel-style broadcast: cycling NOW, 7-DAY OUTLOOK, HOURLY FORECAST and LOCAL FORECAST screens with the classic blue/orange Weather Star look, scrolling LDL ticker and Local on the 8s clock
-- Celsius / Fahrenheit toggle (rain switches to inches in imperial)
-- themes: Greenit, Bluney, Yellen, Gruvbox, Catppuccin, Tokyo Night, Mono
-- automatic refresh (10 min default) with a loading indicator
-- clear offline / error states: keeps the last good data and marks it stale
-- in-app key help (`?`)
-- no API key, no account, no telemetry
+- Cities live in a plain JSON config you can read and edit.
+- Current conditions, feels-like, humidity, wind, UV and rain.
+- A separate air-quality panel with European AQI and PM2.5 / PM10.
+- A 12-hour temperature sparkline, the next 7 days and the next 6 hours.
+- The full 24-hour table on demand (`h`).
+- City search that picks the right match.
+- A compare table across all saved cities.
+- The Channel mode (`c`): a Weather Channel-style broadcast that cycles through NOW, 7-DAY OUTLOOK, HOURLY FORECAST and LOCAL FORECAST, with the blue/orange Weather Star look, a scrolling LDL ticker and the Local on the 8s clock.
+- Celsius / Fahrenheit toggle; rain switches to inches in imperial.
+- Themes: Greenit, Bluney, Yellen, Gruvbox, Catppuccin, Tokyo Night, Mono.
+- Automatic refresh every 10 minutes by default, with a loading indicator.
+- Offline and error states keep the last good data and mark it stale.
 
 ## Keys
 
