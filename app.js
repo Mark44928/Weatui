@@ -28,7 +28,7 @@ const WEATHER_TEXT = {
 class WeatherError extends Error {}
 
 const state = {
-  config: { cities: [], units: "C", theme: "greenit", selected: 0, refreshSeconds: REFRESH_SECONDS },
+  config: { cities: [], units: "C", theme: "greenit", selected: 0, refreshSeconds: REFRESH_SECONDS, crt: true },
   forecasts: new Map(),
   air: new Map(),
   errors: new Map(),
@@ -94,7 +94,7 @@ function cleanCity(raw) {
 function loadConfig() {
   try {
     const raw = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
-    if (!raw || typeof raw !== "object") return { cities: [], units: "C", theme: "greenit", selected: 0, refreshSeconds: REFRESH_SECONDS };
+    if (!raw || typeof raw !== "object") return { cities: [], units: "C", theme: "greenit", selected: 0, refreshSeconds: REFRESH_SECONDS, crt: true };
     const cities = [];
     if (Array.isArray(raw.cities)) {
       for (const item of raw.cities.slice(0, MAX_CITIES)) {
@@ -112,9 +112,10 @@ function loadConfig() {
       theme: THEMES.includes(theme) ? theme : "greenit",
       selected,
       refreshSeconds,
+      crt: raw.crt !== false,
     };
   } catch {
-    return { cities: [], units: "C", theme: "greenit", selected: 0, refreshSeconds: REFRESH_SECONDS };
+    return { cities: [], units: "C", theme: "greenit", selected: 0, refreshSeconds: REFRESH_SECONDS, crt: true };
   }
 }
 
@@ -485,6 +486,26 @@ function applyTheme() {
   const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta && bg) meta.setAttribute("content", bg);
+}
+
+function applyCrt() {
+  const on = state.config.crt !== false;
+  document.documentElement.dataset.crt = on ? "on" : "off";
+  const btn = $("#btn-crt");
+  if (btn) {
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.title = `CRT effect: ${on ? "on" : "off"} (k)`;
+  }
+  const lbl = $("#crt-label");
+  if (lbl) lbl.textContent = `CRT: ${on ? "On" : "Off"}`;
+}
+
+function toggleCrt() {
+  state.config.crt = !(state.config.crt !== false);
+  saveConfig();
+  applyCrt();
+  setStatus(`CRT effect ${state.config.crt ? "on" : "off"}.`);
 }
 
 function renderCities() {
@@ -917,6 +938,7 @@ function openHelp() {
       ["Tap a city", "switch saved city"], ["Swipe left / right", "next or previous city"],
       ["Add city", "search and add a city"], ["Refresh", "reload weather now"],
       ["°C / °F", "switch units"], ["Theme", "cycle colour themes"],
+      ["CRT", "toggle the CRT screen effect"],
       ["All cities", "compare saved cities"], ["The Channel", "forecast broadcast mode"],
       ["Swipe / controls", "change Channel segments · Close exits"],
     ];
@@ -931,8 +953,8 @@ function openHelp() {
   const items = [
     ["a", "add a city"], ["d", "remove the selected city"], ["↑ / ↓", "choose a saved city"],
     ["[ / ]", "move city up / down"], ["r", "refresh now"], ["h", "toggle full 24-hour table"],
-    ["u", "Celsius / Fahrenheit"], ["t", "cycle theme"], ["v", "compare all cities"],
-    ["c", "The Channel broadcast mode"], ["?", "key help"],
+    ["u", "Celsius / Fahrenheit"], ["t", "cycle theme"], ["k", "toggle CRT screen effect"],
+    ["v", "compare all cities"], ["c", "The Channel broadcast mode"], ["?", "key help"],
   ];
   openModal(`
     <h2>KEYS</h2>
@@ -1110,6 +1132,7 @@ function wireEvents() {
   $("#btn-refresh").addEventListener("click", actionRefresh);
   $("#btn-units").addEventListener("click", toggleUnits);
   $("#btn-theme").addEventListener("click", cycleTheme);
+  $("#btn-crt").addEventListener("click", toggleCrt);
   $("#btn-compare").addEventListener("click", openCompare);
   $("#btn-channel").addEventListener("click", openChannel);
   $("#btn-help").addEventListener("click", openHelp);
@@ -1204,6 +1227,7 @@ function wireEvents() {
       case "h": case "H": e.preventDefault(); toggleHourly(); break;
       case "u": case "U": e.preventDefault(); toggleUnits(); break;
       case "t": case "T": e.preventDefault(); cycleTheme(); break;
+      case "k": case "K": e.preventDefault(); toggleCrt(); break;
       case "v": case "V": e.preventDefault(); openCompare(); break;
       case "c": case "C": e.preventDefault(); openChannel(); break;
       case "?": e.preventDefault(); openHelp(); break;
@@ -1217,6 +1241,7 @@ function wireEvents() {
 function boot() {
   state.config = loadConfig();
   applyTheme();
+  applyCrt();
   syncMobileFlag();
   wireEvents();
   renderSelection();

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="greenit">
+<html lang="en" data-theme="greenit" data-crt="on">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -42,6 +42,10 @@
     </button>
     <button id="btn-units" title="Celsius / Fahrenheit (u)"><span class="btn-lbl">°C</span></button>
     <button id="btn-theme" title="Cycle theme (t)"><span class="btn-lbl" id="theme-label">Theme</span></button>
+    <button id="btn-crt" title="CRT effect (k)" aria-pressed="true">
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="9" rx="2"/><path d="M5 14h6M8 11.5V14"/></svg>
+      <span class="btn-lbl" id="crt-label">CRT: On</span>
+    </button>
     <button id="btn-compare" title="Compare all cities (v)">
       <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.2" y="2.2" width="4.6" height="4.6" rx="1"/><rect x="9.2" y="2.2" width="4.6" height="4.6" rx="1"/><rect x="2.2" y="9.2" width="4.6" height="4.6" rx="1"/><rect x="9.2" y="9.2" width="4.6" height="4.6" rx="1"/></svg>
       <span class="btn-lbl">All cities</span>
@@ -70,7 +74,7 @@
       <p><kbd>a</kbd> add · <kbd>d</kbd> remove · <kbd>↑</kbd><kbd>↓</kbd> browse</p>
       <p><kbd>[</kbd> <kbd>]</kbd> move · <kbd>h</kbd> hourly · <kbd>v</kbd> all</p>
       <p><kbd>r</kbd> refresh · <kbd>u</kbd> units · <kbd>t</kbd> theme</p>
-      <p><kbd>c</kbd> The Channel · <kbd>?</kbd> help</p>
+      <p><kbd>c</kbd> The Channel · <kbd>k</kbd> CRT · <kbd>?</kbd> help</p>
     </div>
   </aside>
 
@@ -144,6 +148,13 @@
     <button id="ch-close" class="ch-close" title="Close The Channel" aria-label="Close The Channel">✕ Close</button>
   </div>
 </div>
+
+<div class="crt-scan" aria-hidden="true"></div>
+<div class="crt-glare" aria-hidden="true"></div>
+<div class="crt-roll" aria-hidden="true"></div>
+<div class="crt-flicker" aria-hidden="true"></div>
+<div class="crt-noise" aria-hidden="true"></div>
+<div class="crt-fx" id="crt-fx" aria-hidden="true"></div>
 
 <script src="app.js" defer></script>
 </body>

@@ -35,7 +35,7 @@ weatui
 
 ## Weatui Web
 
-The browser build has saved cities, air quality, the 7-day and hourly forecasts, the compare table, the 7 themes and The Channel broadcast mode.
+The browser build has saved cities, air quality, the 7-day and hourly forecasts, the compare table, the 7 themes, The Channel broadcast mode and a toggleable realistic CRT screen mode.
 
 - Live: <https://mark44928.github.io/Weatui/>
 - Locally: `python3 -m weatui --web` (or `make web`) and open <http://127.0.0.1:8000/>
@@ -53,6 +53,7 @@ The browser build has saved cities, air quality, the 7-day and hourly forecasts,
 - The Channel mode (`c`): a Weather Channel-style broadcast that cycles through NOW, 7-DAY OUTLOOK, HOURLY FORECAST and LOCAL FORECAST, with the blue/orange Weather Star look, a scrolling LDL ticker and the Local on the 8s clock.
 - Celsius / Fahrenheit toggle; rain switches to inches in imperial.
 - Themes: Greenit, Bluney, Yellen, Gruvbox, Catppuccin, Tokyo Night, Mono.
+- CRT screen mode (on by default in the web build): curved bezel, scanlines, RGB phosphor mask, glass glare, vignette, rolling band, subtle flicker and grain, phosphor bloom with red/blue fringing. The static tube stays with reduced motion; toggle with the CRT button or `k`.
 - Automatic refresh every 10 minutes by default, with a loading indicator.
 - Offline and error states keep the last good data and mark it stale.
 
@@ -68,6 +69,7 @@ The browser build has saved cities, air quality, the 7-day and hourly forecasts,
 | `h` | toggle the full 24-hour table |
 | `u` | Celsius / Fahrenheit |
 | `t` | cycle theme |
+| `k` | toggle the CRT screen effect (web) |
 | `v` | compare all cities |
 | `c` | The Channel broadcast mode (←/→ or space change segment, Esc closes) |
 | `?` | key help |
