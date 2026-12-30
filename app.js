@@ -495,7 +495,7 @@ function applyCrt() {
   if (btn) {
     btn.classList.toggle("active", on);
     btn.setAttribute("aria-pressed", on ? "true" : "false");
-    btn.title = `CRT effect: ${on ? "on" : "off"} (k)`;
+    btn.title = `CRT effect in The Channel: ${on ? "on" : "off"} (k)`;
   }
   const lbl = $("#crt-label");
   if (lbl) lbl.textContent = `CRT: ${on ? "On" : "Off"}`;
@@ -938,7 +938,7 @@ function openHelp() {
       ["Tap a city", "switch saved city"], ["Swipe left / right", "next or previous city"],
       ["Add city", "search and add a city"], ["Refresh", "reload weather now"],
       ["°C / °F", "switch units"], ["Theme", "cycle colour themes"],
-      ["CRT", "toggle the CRT screen effect"],
+      ["CRT", "toggle The Channel's CRT screen effect"],
       ["All cities", "compare saved cities"], ["The Channel", "forecast broadcast mode"],
       ["Swipe / controls", "change Channel segments · Close exits"],
     ];
@@ -953,7 +953,7 @@ function openHelp() {
   const items = [
     ["a", "add a city"], ["d", "remove the selected city"], ["↑ / ↓", "choose a saved city"],
     ["[ / ]", "move city up / down"], ["r", "refresh now"], ["h", "toggle full 24-hour table"],
-    ["u", "Celsius / Fahrenheit"], ["t", "cycle theme"], ["k", "toggle CRT screen effect"],
+    ["u", "Celsius / Fahrenheit"], ["t", "cycle theme"], ["k", "toggle The Channel's CRT effect"],
     ["v", "compare all cities"], ["c", "The Channel broadcast mode"], ["?", "key help"],
   ];
   openModal(`

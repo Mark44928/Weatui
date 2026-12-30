@@ -42,7 +42,7 @@
     </button>
     <button id="btn-units" title="Celsius / Fahrenheit (u)"><span class="btn-lbl">°C</span></button>
     <button id="btn-theme" title="Cycle theme (t)"><span class="btn-lbl" id="theme-label">Theme</span></button>
-    <button id="btn-crt" title="CRT effect (k)" aria-pressed="true">
+    <button id="btn-crt" title="CRT effect in The Channel (k)" aria-pressed="true">
       <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="9" rx="2"/><path d="M5 14h6M8 11.5V14"/></svg>
       <span class="btn-lbl" id="crt-label">CRT: On</span>
     </button>
@@ -147,14 +147,12 @@
     <button id="ch-next" title="Next segment" aria-label="Next segment">›</button>
     <button id="ch-close" class="ch-close" title="Close The Channel" aria-label="Close The Channel">✕ Close</button>
   </div>
+  <div class="crt-scan" aria-hidden="true"></div>
+  <div class="crt-glare" aria-hidden="true"></div>
+  <div class="crt-roll" aria-hidden="true"></div>
+  <div class="crt-flicker" aria-hidden="true"></div>
+  <div class="crt-noise" aria-hidden="true"></div>
 </div>
-
-<div class="crt-scan" aria-hidden="true"></div>
-<div class="crt-glare" aria-hidden="true"></div>
-<div class="crt-roll" aria-hidden="true"></div>
-<div class="crt-flicker" aria-hidden="true"></div>
-<div class="crt-noise" aria-hidden="true"></div>
-<div class="crt-fx" id="crt-fx" aria-hidden="true"></div>
 
 <script src="app.js" defer></script>
 </body>

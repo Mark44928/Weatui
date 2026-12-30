@@ -529,12 +529,8 @@ kbd {
   color: #fff;
   font-family: var(--mono);
   animation: crt-on .32s ease-out both;
-  box-shadow: inset 0 0 140px rgba(0, 0, 0, .72), inset 0 0 0 2px rgba(255, 210, 74, .14);
+  box-shadow: inset 0 0 0 2px rgba(255, 210, 74, .14);
   text-shadow: 0 0 6px rgba(143, 211, 255, .35), 0 0 1px rgba(255, 255, 255, .5);
-}
-.channel::before {
-  content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none;
-  background: radial-gradient(ellipse at center, transparent 56%, rgba(0, 0, 0, .38) 100%);
 }
 .channel::after {
   content: ""; position: absolute; inset: 0; z-index: 6; pointer-events: none; opacity: .55;
@@ -734,27 +730,25 @@ kbd {
   .weather-table { font-size: .76rem; }
 }
 
-/* ── Realistic CRT mode ────────────────────────────────────────────────
+/* ── Realistic CRT mode (inside The Channel only) ──────────────────────
    A stack of subtle tube defects (Exa): scanlines + RGB phosphor mask,
-   rounded bezel + vignette, glass glare, slow rolling band, low-amplitude
-   flicker, analog grain and phosphor/chromatic text glow. Every layer is
-   its own fixed, pointer-events:none sibling so multiply/screen/overlay
-   blends reach the real page underneath. Motion turns off with
-   prefers-reduced-motion while the static tube (scanlines, bezel, glow)
-   stays; the CRT button or `k` turns the whole effect off. */
-.crt-scan, .crt-glare, .crt-roll, .crt-flicker, .crt-noise, .crt-fx { display: none; }
+   glass glare, slow rolling band, low-amplitude flicker, analog grain
+   and phosphor/chromatic text glow. Every layer lives inside
+   .channel and sits below the controls (z-index 80), so the main app is
+   untouched and the Channel buttons stay readable/clickable. Motion turns
+   off with prefers-reduced-motion; the CRT button or `k` turns it off. */
+.crt-scan, .crt-glare, .crt-roll, .crt-flicker, .crt-noise { display: none; }
 html[data-crt="on"] .crt-scan,
 html[data-crt="on"] .crt-glare,
 html[data-crt="on"] .crt-roll,
 html[data-crt="on"] .crt-flicker,
-html[data-crt="on"] .crt-noise,
-html[data-crt="on"] .crt-fx { display: block; }
+html[data-crt="on"] .crt-noise { display: block; }
 
 /* Aperture-grille RGB mask + horizontal scanlines, multiplied into the tube. */
 .crt-scan {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: 3;
   pointer-events: none;
   background-image:
     linear-gradient(transparent 0 66%, rgba(0, 0, 0, .27) 66% 100%),
@@ -770,7 +764,7 @@ html[data-crt="on"] .crt-fx { display: block; }
 .crt-glare {
   position: fixed;
   inset: 0;
-  z-index: 91;
+  z-index: 4;
   pointer-events: none;
   background:
     linear-gradient(118deg, rgba(255, 255, 255, .075) 0%, rgba(255, 255, 255, .022) 14%, transparent 33%),
@@ -782,7 +776,7 @@ html[data-crt="on"] .crt-fx { display: block; }
 .crt-roll {
   position: fixed;
   inset: 0;
-  z-index: 92;
+  z-index: 5;
   pointer-events: none;
   background: linear-gradient(180deg,
     transparent 0%,
@@ -797,7 +791,7 @@ html[data-crt="on"] .crt-fx { display: block; }
 .crt-flicker {
   position: fixed;
   inset: 0;
-  z-index: 93;
+  z-index: 6;
   pointer-events: none;
   background: #000;
   opacity: 0;
@@ -807,27 +801,13 @@ html[data-crt="on"] .crt-fx { display: block; }
 .crt-noise {
   position: fixed;
   inset: -15%;
-  z-index: 94;
+  z-index: 7;
   pointer-events: none;
   opacity: .055;
   mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
   background-size: 180px 180px;
   animation: crt-grain .45s steps(2) infinite;
-}
-/* Rounded tube bezel, corner mask and inset vignette above every layer. */
-.crt-fx {
-  position: fixed;
-  inset: clamp(5px, .9vw, 10px);
-  z-index: 96;
-  pointer-events: none;
-  border-radius: clamp(12px, 2.2vw, 26px);
-  border: clamp(3px, .55vw, 7px) solid #0b100c;
-  box-shadow:
-    0 0 0 100vmax #020403,
-    inset 0 0 0 1px rgba(255, 255, 255, .055),
-    inset 0 0 38px rgba(0, 0, 0, .62),
-    inset 0 0 120px rgba(0, 0, 0, .34);
 }
 @keyframes crt-roll {
   from { background-position: 0 -43%; }
@@ -852,52 +832,22 @@ html[data-crt="on"] .crt-fx { display: block; }
   100% { transform: translate3d(2%, 2%, 0); }
 }
 
-/* Phosphor bloom + slight red/blue beam misalignment on all live text. */
-html[data-crt="on"] body {
+/* Phosphor bloom + slight red/blue beam misalignment only on The Channel. */
+html[data-crt="on"] .channel {
   text-shadow:
-    0 0 1px color-mix(in srgb, var(--fg) 60%, transparent),
-    0 0 6px color-mix(in srgb, var(--accent) 22%, transparent),
-    -.55px 0 rgba(255, 64, 112, .18),
-    .55px 0 rgba(64, 190, 255, .18);
+    0 0 1px rgba(255, 255, 255, .55),
+    0 0 8px rgba(143, 211, 255, .38),
+    -.55px 0 rgba(255, 64, 112, .20),
+    .55px 0 rgba(64, 190, 255, .20);
 }
-html[data-crt="on"] .brand-text strong,
-html[data-crt="on"] .sky,
-html[data-crt="on"] .section-head h2,
-html[data-crt="on"] .section-label,
-html[data-crt="on"] .modal h2 {
-  text-shadow:
-    0 0 2px color-mix(in srgb, var(--fg) 50%, transparent),
-    0 0 12px color-mix(in srgb, var(--accent) 42%, transparent),
-    -.8px 0 rgba(255, 64, 112, .24),
-    .8px 0 rgba(64, 190, 255, .24);
-}
-html[data-crt="on"] .temp-big {
-  text-shadow:
-    0 0 4px color-mix(in srgb, var(--fg) 62%, transparent),
-    0 0 18px color-mix(in srgb, var(--accent) 55%, transparent),
-    0 0 40px color-mix(in srgb, var(--accent) 26%, transparent),
-    -1.2px 0 rgba(255, 55, 110, .32),
-    1.2px 0 rgba(60, 190, 255, .32);
-}
-/* The Channel already has its own CRT layers; the global tube replaces them
-   so scanlines and rolling bands don't double up. */
-html[data-crt="on"] .channel::before,
+/* The Channel already has its own scanline/roll layer; the CRT mode replaces
+   it so scanlines and rolling bands don't double up. */
 html[data-crt="on"] .channel::after { display: none; }
 
 #btn-crt[aria-pressed="true"] {
   border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
   color: var(--fg);
   box-shadow: 0 3px 0 var(--btn-edge), 0 0 12px color-mix(in srgb, var(--accent) 26%, transparent);
-}
-
-@media (max-width: 860px) {
-  .crt-fx { inset: 3px; border-width: 2px; border-radius: 12px; }
-  html[data-crt="on"] body {
-    text-shadow:
-      0 0 1px color-mix(in srgb, var(--fg) 46%, transparent),
-      -.4px 0 rgba(255, 64, 112, .12),
-      .4px 0 rgba(64, 190, 255, .12);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

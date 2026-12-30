@@ -1,4 +1,4 @@
-const CACHE = "Weatui-pwa-v4";
+const CACHE = "Weatui-pwa-v6";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
