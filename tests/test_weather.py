@@ -241,3 +241,195 @@ def test_forecast_rejects_missing_section(monkeypatch) -> None:
     city = weather.City("Manila", "", "Philippines", 14.6, 121.0)
     with pytest.raises(weather.WeatherError):
         weather.fetch_forecast(city)
+
+
+def test_fetch_forecast_parses_rich_fields(monkeypatch) -> None:
+    monkeypatch.setattr(
+        weather,
+        "_request_json",
+        lambda *_a, **_k: {
+            "timezone": "Asia/Manila",
+            "utc_offset_seconds": 28800,
+            "current": {
+                "time": "2026-01-01T12:00",
+                "temperature_2m": 30,
+                "apparent_temperature": 34,
+                "relative_humidity_2m": 70,
+                "precipitation": 0.2,
+                "weather_code": 2,
+                "is_day": 1,
+                "cloud_cover": 40,
+                "pressure_msl": 1010,
+                "wind_speed_10m": 12,
+                "wind_direction_10m": 180,
+                "wind_gusts_10m": 38,
+                "uv_index": 7,
+                "dew_point_2m": 23,
+                "visibility": 9000,
+            },
+            "hourly": {
+                "time": ["2026-01-01T12:00"],
+                "temperature_2m": [30],
+                "apparent_temperature": [34],
+                "relative_humidity_2m": [70],
+                "dew_point_2m": [23],
+                "precipitation_probability": [20],
+                "precipitation": [0.1],
+                "weather_code": [2],
+                "cloud_cover": [40],
+                "wind_speed_10m": [12],
+                "wind_gusts_10m": [38],
+                "wind_direction_10m": [180],
+                "uv_index": [7],
+                "visibility": [9000],
+                "is_day": [1],
+            },
+            "daily": {
+                "time": ["2026-01-01"],
+                "temperature_2m_max": [32],
+                "temperature_2m_min": [25],
+                "weather_code": [2],
+                "precipitation_probability_max": [30],
+                "uv_index_max": [8],
+                "sunrise": ["2026-01-01T06:10"],
+                "sunset": ["2026-01-01T17:40"],
+                "apparent_temperature_max": [36],
+                "apparent_temperature_min": [26],
+                "precipitation_sum": [0.5],
+                "wind_speed_10m_max": [20],
+                "wind_gusts_10m_max": [40],
+                "wind_direction_10m_dominant": [180],
+                "daylight_duration": [41400],
+                "sunshine_duration": [30000],
+            },
+        },
+    )
+    city = weather.City("Manila", "", "Philippines", 14.6, 121.0)
+    forecast = weather.fetch_forecast(city)
+    assert forecast.pressure_hpa == 1010
+    assert forecast.wind_gusts_kmh == 38
+    assert forecast.cloud_cover == 40
+    assert forecast.dew_point_c == 23
+    assert forecast.visibility_km == 9
+    assert forecast.timezone == "Asia/Manila"
+    hour = forecast.hours[0]
+    assert hour.feels_like_c == 34
+    assert hour.wind_gusts_kmh == 38
+    assert hour.visibility_km == 9
+    assert hour.is_day is True
+    day = forecast.days[0]
+    assert day.precipitation_mm == 0.5
+    assert day.wind_gusts_kmh == 40
+    assert day.daylight_seconds == 41400
+    assert day.sunshine_seconds == 30000
+    assert day.apparent_high_c == 36
+
+
+def test_air_quality_parses_pollutants(monkeypatch) -> None:
+    monkeypatch.setattr(
+        weather,
+        "_request_json",
+        lambda *_a, **_k: {
+            "current": {
+                "european_aqi": 34,
+                "us_aqi": 42,
+                "pm2_5": 12.4,
+                "pm10": 21.0,
+                "ozone": 64,
+                "nitrogen_dioxide": 18,
+                "sulphur_dioxide": 3,
+                "carbon_monoxide": 210,
+            }
+        },
+    )
+    air = weather.fetch_air_quality(weather.City("Manila", "", "Philippines", 14.6, 121.0))
+    assert air.us_aqi == 42
+    assert air.ozone == 64
+    assert air.no2 == 18
+    assert air.so2 == 3
+    assert air.co == 210
+
+
+def test_story_tips_and_sun_helpers() -> None:
+    hours = (
+        weather.Hour("2026-01-01T10:00", 18, 10, 2, feels_like_c=18, wind_gusts_kmh=20, is_day=True),
+        weather.Hour(
+            "2026-01-01T11:00",
+            19,
+            55,
+            63,
+            feels_like_c=18,
+            wind_gusts_kmh=40,
+            precipitation_mm=2.0,
+            is_day=True,
+        ),
+    )
+    day = weather.Day(
+        "2026-01-01",
+        22,
+        12,
+        2,
+        55,
+        7,
+        "06:00",
+        "18:00",
+        daylight_seconds=43200,
+        sunshine_seconds=36000,
+        wind_gusts_kmh=40,
+    )
+    forecast = weather.Forecast(
+        current_time="2026-01-01T12:00",
+        temperature_c=18,
+        feels_like_c=14,
+        humidity=80,
+        precipitation_mm=0,
+        code=63,
+        is_day=True,
+        wind_kmh=20,
+        wind_direction=180,
+        uv=7,
+        hours=hours,
+        days=(day,),
+        pressure_hpa=1012,
+        wind_gusts_kmh=40,
+        cloud_cover=50,
+        dew_point_c=11,
+        visibility_km=1.5,
+    )
+    story = weather.weather_story(forecast)
+    assert story.startswith("Mild and rainy.")
+    assert "Feels like 14°C." in story
+    assert "Rain likely around 11:00 (55%)." in story
+    assert "Gusts reach 40 km/h." in story
+    assert "UV is high (7)." in story
+    tips = weather.weather_tips(forecast)
+    titles = [title for title, _detail in tips]
+    assert "Umbrella" in titles
+    assert "Sun protection" in titles
+    assert "Windy" in titles
+    assert "Low visibility" in titles
+    assert weather.sun_progress(day, "2026-01-01T06:00") == 0.0
+    assert weather.sun_progress(day, "2026-01-01T12:00") == 0.5
+    assert weather.sun_progress(day, "2026-01-01T18:00") == 1.0
+    assert weather.daylight_state(day, "2026-01-01T05:30") == "before sunrise"
+    assert weather.daylight_state(day, "2026-01-01T12:00") == "daylight"
+    assert weather.daylight_state(day, "2026-01-01T18:30") == "after sunset"
+
+
+def test_formatters_uv_labels_and_hour_day_fallback() -> None:
+    assert weather.format_pressure(1012, "C") == "1012 hPa"
+    assert weather.format_pressure(1012, "F") == "29.88 inHg"
+    assert weather.format_visibility(10, "C") == "10.0 km"
+    assert weather.format_visibility(10, "F") == "6.2 mi"
+    assert weather.format_duration(41400) == "11h 30m"
+    assert weather.uv_label(1) == "low"
+    assert weather.uv_label(4) == "moderate"
+    assert weather.uv_label(7) == "high"
+    assert weather.uv_label(9) == "very high"
+    assert weather.uv_label(12) == "extreme"
+    assert "Great air" in weather.aqi_advice(10)
+    assert "avoid" in weather.aqi_advice(150)
+    night = weather.Hour("2026-01-01T23:00", 18, 0, 0)
+    day = weather.Hour("2026-01-01T12:00", 18, 0, 0)
+    assert weather.hour_is_day(night) is False
+    assert weather.hour_is_day(day) is True

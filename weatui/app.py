@@ -21,17 +21,27 @@ from .weather import (
     City,
     Forecast,
     WeatherError,
+    aqi_advice,
     aqi_label,
     aqi_style,
+    daylight_state,
     fetch_air_quality,
     fetch_forecast,
+    format_duration,
+    format_pressure,
     format_rain,
     format_temp,
+    format_visibility,
     format_wind,
+    hour_is_day,
     search_cities,
     sparkline,
+    sun_progress,
+    uv_label,
     weather_icon,
+    weather_story,
     weather_text,
+    weather_tips,
     wind_direction,
 )
 
@@ -176,7 +186,7 @@ class CompareScreen(ModalScreen[None]):
 
     def on_mount(self) -> None:
         table = self.query_one("#compare-table", DataTable)
-        table.add_columns("City", "Now", "Sky", "Feels", "Humidity", "Wind", "Rain", "AQI")
+        table.add_columns("City", "Now", "Sky", "Feels", "Humidity", "Wind", "Gust", "Rain", "Pressure", "AQI")
         for row in self.rows:
             table.add_row(*row)
 
@@ -247,7 +257,7 @@ class ChannelScreen(ModalScreen[None]):
         Binding("space", "next_segment", "Next"),
     ]
     SEGMENT_SECONDS = 5
-    SEGMENTS = ("NOW", "7-DAY OUTLOOK", "HOURLY FORECAST", "LOCAL FORECAST")
+    SEGMENTS = ("NOW", "10-DAY OUTLOOK", "HOURLY FORECAST", "LOCAL FORECAST")
 
     def __init__(self, city: City, forecast: Forecast | None, air: Air | None, units: str) -> None:
         super().__init__()
@@ -348,9 +358,10 @@ class ChannelScreen(ModalScreen[None]):
             t.append(f"\n  LOCAL FORECAST FOR {self.city.label.upper()}\n\n", style="bold #FFD24A")
             t.append(f"  {format_temp(f.temperature_c, self.units)}\n", style="bold #FFFFFF")
             t.append(
-                f"  {weather_icon(f.code, f.is_day)}  {weather_text(f.code)}\n\n",
+                f"  {weather_icon(f.code, f.is_day)}  {weather_text(f.code)}\n",
                 style="bold #8FD3FF",
             )
+            t.append(f"  {weather_story(f, self.units)}\n\n", style="#FFFFFF")
             t.append(
                 f"  FEELS LIKE {format_temp(f.feels_like_c, self.units)}   "
                 f"HUMIDITY {f.humidity}%   "
@@ -368,20 +379,21 @@ class ChannelScreen(ModalScreen[None]):
                 )
             return t
         if self.segment == 1:
-            t.append(f"\n  7-DAY OUTLOOK  ·  {self.city.label.upper()}\n\n", style="bold #FFD24A")
+            t.append(f"\n  10-DAY OUTLOOK  ·  {self.city.label.upper()}\n\n", style="bold #FFD24A")
             if not f.days:
                 t.append("  OUTLOOK UNAVAILABLE\n", style="dim #BFD7FF")
                 return t
-            t.append("  DAY      SKY                 HIGH     LOW    RAIN    UV\n", style="bold #8FD3FF")
+            t.append("  DAY      SKY                 HIGH     LOW    RAIN   GUST       UV\n", style="bold #8FD3FF")
             for day in f.days:
                 try:
                     label = datetime.fromisoformat(day.date).strftime("%a").upper()
                 except ValueError:
                     label = day.date[5:10]
+                gust = format_wind(day.wind_gusts_kmh, self.units) if day.wind_gusts_kmh else "—"
                 t.append(
                     f"  {label:<6}  {weather_icon(day.code)} {weather_text(day.code):<16}  "
                     f"{format_temp(day.high_c, self.units):>6}  {format_temp(day.low_c, self.units):>6}  "
-                    f"{day.precipitation_chance:>3}%   {day.uv:>2.0f}\n",
+                    f"{day.precipitation_chance:>3}%   {gust:>9}  {day.uv:>2.0f}\n",
                     style="#FFFFFF",
                 )
             return t
@@ -391,10 +403,12 @@ class ChannelScreen(ModalScreen[None]):
                 t.append("  HOURLY DATA UNAVAILABLE\n", style="dim #BFD7FF")
                 return t
             for hour in f.hours[:12]:
+                feels = hour.feels_like_c if hour.feels_like_c is not None else hour.temperature_c
+                wind = format_wind(hour.wind_kmh, self.units) if hour.wind_kmh else "—"
                 t.append(
-                    f"  {hour.time[-5:]}   {weather_icon(hour.code)} {weather_text(hour.code):<18} "
-                    f"{format_temp(hour.temperature_c, self.units):>6}   "
-                    f"PRECIP {hour.precipitation_chance:>3}%\n",
+                    f"  {hour.time[-5:]}  {weather_icon(hour.code)} {weather_text(hour.code):<18} "
+                    f"{format_temp(hour.temperature_c, self.units):>6}  FEELS {format_temp(feels, self.units):>6}  "
+                    f"RAIN {hour.precipitation_chance:>3}%  WIND {wind}\n",
                     style="#FFFFFF",
                 )
             return t
@@ -407,13 +421,15 @@ class ChannelScreen(ModalScreen[None]):
                 f"chance of precipitation {today.precipitation_chance}%.\n",
                 style="#FFFFFF",
             )
+            daylight = format_duration(today.daylight_seconds) if today.daylight_seconds else "—"
             t.append(
-                f"  SUNRISE {today.sunrise}   SUNSET {today.sunset}   UV INDEX {today.uv:.0f}\n\n",
+                f"  SUNRISE {today.sunrise}   SUNSET {today.sunset}   DAYLIGHT {daylight}   "
+                f"UV INDEX {today.uv:.0f}\n\n",
                 style="#8FD3FF",
             )
         t.append(
             f"  RIGHT NOW: {weather_icon(f.code, f.is_day)} {weather_text(f.code)} "
-            f"at {format_temp(f.temperature_c, self.units)}.\n",
+            f"at {format_temp(f.temperature_c, self.units)}. {weather_story(f, self.units)}\n",
             style="#FFFFFF",
         )
         t.append(
@@ -479,7 +495,9 @@ class WeatuiApp(App[None]):
                     yield Static(id="busy")
                     yield Static("AIR QUALITY", classes="section")
                     yield Static(id="air")
-                    yield Static("NEXT 7 DAYS", classes="section")
+                    yield Static("SUN & DAYLIGHT", classes="section")
+                    yield Static(id="sun")
+                    yield Static("NEXT 10 DAYS", classes="section")
                     yield DataTable(id="days", zebra_stripes=True, cursor_type="none")
                     yield Static("NEXT HOURS", classes="section", id="hours-label")
                     yield Static(id="hours")
@@ -585,6 +603,7 @@ class WeatuiApp(App[None]):
             self.query_one("#hours", Static).update("")
             self._set_hours_visibility(None)
             self.query_one("#air", Static).update(Text("—", style=colors["dim"]))
+            self.query_one("#sun", Static).update(Text("—", style=colors["dim"]))
             self.query_one("#statusbar", Static).update(self._footer_text())
             return
         city = cities[self.store.config.selected]
@@ -611,13 +630,14 @@ class WeatuiApp(App[None]):
             self.query_one("#hours", Static).update("")
             self._set_hours_visibility(None)
             self.query_one("#air", Static).update(Text("—", style=colors["dim"]))
+            self.query_one("#sun", Static).update(Text("—", style=colors["dim"]))
         else:
             self._render_forecast(city, forecast)
         self.query_one("#statusbar", Static).update(self._footer_text())
 
     def _hour_strip(self, forecast: Forecast, units: str) -> Text:
         colors = self._colors()
-        hours = forecast.hours[:6]
+        hours = forecast.hours[:8]
         if not hours:
             return Text("No hourly data", style=colors["dim"])
         width = 10
@@ -625,7 +645,10 @@ class WeatuiApp(App[None]):
         for hour in hours:
             time_label = hour.time[-5:] if len(hour.time) >= 5 else hour.time
             rows[0].append(f"{time_label:^{width}}", style=colors["muted"])
-            rows[1].append(f"{weather_icon(hour.code):^{width}}", style=f"bold {colors['accent']}")
+            rows[1].append(
+                f"{weather_icon(hour.code, hour_is_day(hour)):^{width}}",
+                style=f"bold {colors['accent']}",
+            )
             rows[2].append(
                 f"{format_temp(hour.temperature_c, units):^{width}}",
                 style=f"bold {colors['fg']}",
@@ -656,6 +679,14 @@ class WeatuiApp(App[None]):
             f"   {weather_icon(forecast.code, forecast.is_day)} {weather_text(forecast.code)}",
             style=f"bold {fg}",
         )
+        if forecast.days:
+            today = forecast.days[0]
+            current.append(
+                f"   H {format_temp(today.high_c, units)} · L {format_temp(today.low_c, units)}",
+                style=muted,
+            )
+        current.append("\n\n")
+        current.append(weather_story(forecast, units), style=fg)
         current.append("\n\n")
 
         def metric(label: str, value: str) -> None:
@@ -666,11 +697,30 @@ class WeatuiApp(App[None]):
         current.append("  ·  ", style=dim)
         metric("Humidity", f"{forecast.humidity}%")
         current.append("  ·  ", style=dim)
-        metric("UV", f"{forecast.uv:.0f}")
+        metric("Dew point", format_temp(forecast.dew_point_c, units))
+        current.append("  ·  ", style=dim)
+        metric("Cloud", f"{forecast.cloud_cover}%")
         current.append("\n")
         metric("Wind", f"{format_wind(forecast.wind_kmh, units)} {wind_direction(forecast.wind_direction)}")
+        if forecast.wind_gusts_kmh:
+            current.append(f" (gusts {format_wind(forecast.wind_gusts_kmh, units)})", style=muted)
+        current.append("  ·  ", style=dim)
+        metric("UV", f"{forecast.uv:.0f} {uv_label(forecast.uv)}")
+        current.append("\n")
+        metric("Pressure", format_pressure(forecast.pressure_hpa, units))
+        current.append("  ·  ", style=dim)
+        metric("Visibility", format_visibility(forecast.visibility_km, units))
         current.append("  ·  ", style=dim)
         metric("Rain now", format_rain(forecast.precipitation_mm, units))
+
+        tips = weather_tips(forecast, units)
+        if tips:
+            current.append("\n\n")
+            for index, (title, detail) in enumerate(tips):
+                if index:
+                    current.append("\n")
+                current.append(f"• {title}", style=f"bold {accent}")
+                current.append(f" — {detail}", style=muted)
 
         key = (city.latitude, city.longitude)
         if key in self._errors:
@@ -689,12 +739,19 @@ class WeatuiApp(App[None]):
                 style=muted,
             )
             current.append(f"   {trend}", style=f"bold {accent}")
+            rains = [hour.precipitation_chance for hour in forecast.hours[:12]]
+            rain_trend = sparkline(rains)
+            if rain_trend:
+                current.append("\n12h rain", style=dim)
+                current.append(f"  up to {max(rains)}%", style=muted)
+                current.append(f"   {rain_trend}", style=f"bold {colors['info']}")
         self.query_one("#current", Static).update(current)
         self._render_air(key)
+        self._render_sun(forecast)
 
         table = self.query_one("#days", DataTable)
         table.clear(columns=True)
-        table.add_columns("Day", "Sky", "High", "Low", "Rain", "UV", "Sun")
+        table.add_columns("Day", "Sky", "High", "Low", "Rain", "Gust", "UV", "Sun")
         for day in forecast.days:
             try:
                 day_label = datetime.fromisoformat(day.date).strftime("%a")
@@ -703,12 +760,14 @@ class WeatuiApp(App[None]):
             uv = day.uv
             uv_style = f"bold {colors['bad']}" if uv >= 8 else (colors["warn"] if uv >= 6 else fg)
             rain_style = f"bold {colors['info']}" if day.precipitation_chance >= 40 else muted
+            gust = format_wind(day.wind_gusts_kmh, units) if day.wind_gusts_kmh else "—"
             table.add_row(
                 Text(day_label, style=f"bold {fg}"),
                 Text(f"{weather_icon(day.code)} {weather_text(day.code)}", style=fg),
                 Text(format_temp(day.high_c, units), style=f"bold {accent}"),
                 Text(format_temp(day.low_c, units), style=colors["info"]),
                 Text(f"{day.precipitation_chance}%", style=rain_style),
+                Text(gust, style=muted),
                 Text(f"{day.uv:.0f}", style=uv_style),
                 Text(f"{day.sunrise}–{day.sunset}", style=dim),
             )
@@ -720,14 +779,24 @@ class WeatuiApp(App[None]):
         colors = self._colors()
         table = self.query_one("#hourly-table", DataTable)
         table.clear(columns=True)
-        table.add_columns("Time", "Sky", "Temp", "Rain")
+        table.add_columns("Time", "Sky", "Temp", "Feels", "Rain", "Wind", "UV")
         for hour in forecast.hours:
             rain_style = f"bold {colors['info']}" if hour.precipitation_chance >= 40 else colors["muted"]
+            feels = hour.feels_like_c if hour.feels_like_c is not None else hour.temperature_c
+            wind = format_wind(hour.wind_kmh, units) if hour.wind_kmh else "—"
+            if hour.wind_kmh:
+                wind += f" {wind_direction(hour.wind_direction)}"
             table.add_row(
                 Text(hour.time[-5:], style=f"bold {colors['fg']}"),
-                Text(f"{weather_icon(hour.code)} {weather_text(hour.code)}", style=colors["fg"]),
+                Text(
+                    f"{weather_icon(hour.code, hour_is_day(hour))} {weather_text(hour.code)}",
+                    style=colors["fg"],
+                ),
                 Text(format_temp(hour.temperature_c, units), style=f"bold {colors['accent']}"),
+                Text(format_temp(feels, units), style=colors["muted"]),
                 Text(f"{hour.precipitation_chance}%", style=rain_style),
+                Text(wind, style=colors["muted"]),
+                Text(f"{hour.uv:.0f}", style=colors["dim"]),
             )
 
     def _set_hours_visibility(self, forecast: Forecast | None) -> None:
@@ -749,6 +818,39 @@ class WeatuiApp(App[None]):
             strip.styles.display = "block"
             table.styles.display = "none"
 
+    def _render_sun(self, forecast: Forecast) -> None:
+        colors = self._colors()
+        widget = self.query_one("#sun", Static)
+        if not forecast.days:
+            widget.update(Text("sun times unavailable", style=colors["dim"]))
+            return
+        day = forecast.days[0]
+        text = Text()
+        text.append("Sunrise ", style=colors["dim"])
+        text.append(day.sunrise, style=f"bold {colors['fg']}")
+        text.append("   Sunset ", style=colors["dim"])
+        text.append(day.sunset, style=f"bold {colors['fg']}")
+        if day.daylight_seconds:
+            text.append("   Daylight ", style=colors["dim"])
+            text.append(format_duration(day.daylight_seconds), style=colors["muted"])
+        if day.sunshine_seconds:
+            text.append("   Sunshine ", style=colors["dim"])
+            text.append(format_duration(day.sunshine_seconds), style=colors["muted"])
+        progress = sun_progress(day, forecast.current_time)
+        if progress is not None:
+            filled = round(progress * 24)
+            text.append("\n")
+            text.append("Daylight ", style=colors["dim"])
+            text.append("█" * filled + "░" * (24 - filled), style=f"bold {colors['accent']}")
+            text.append(
+                f"  {round(progress * 100)}% · {daylight_state(day, forecast.current_time)}",
+                style=colors["muted"],
+            )
+        if day.uv:
+            text.append("   UV peak ", style=colors["dim"])
+            text.append(f"{day.uv:.0f} ({uv_label(day.uv)})", style=colors["muted"])
+        widget.update(text)
+
     def _render_air(self, key: tuple[float, float]) -> None:
         colors = self._colors()
         widget = self.query_one("#air", Static)
@@ -764,8 +866,20 @@ class WeatuiApp(App[None]):
         text.append(f" · {aqi_label(air.aqi)}", style=style)
         text.append(f"   {gauge}", style=style)
         text.append("\n")
+        text.append(aqi_advice(air.aqi), style=colors["fg"])
+        text.append("\n")
         text.append(f"PM2.5 {air.pm2_5:.0f} µg/m³", style=colors["muted"])
         text.append(f"   ·   PM10 {air.pm10:.0f} µg/m³", style=colors["muted"])
+        if air.us_aqi is not None:
+            text.append(f"   ·   US AQI {air.us_aqi}", style=colors["muted"])
+        if air.ozone or air.no2 or air.so2 or air.co:
+            text.append("\n")
+            text.append(f"O₃ {air.ozone:.0f} µg/m³", style=colors["muted"])
+            text.append(f"   ·   NO₂ {air.no2:.0f} µg/m³", style=colors["muted"])
+            if air.so2:
+                text.append(f"   ·   SO₂ {air.so2:.0f} µg/m³", style=colors["muted"])
+            if air.co:
+                text.append(f"   ·   CO {air.co:.0f} µg/m³", style=colors["muted"])
         widget.update(text)
 
     def _set_status(self, message: str) -> None:
@@ -865,7 +979,7 @@ class WeatuiApp(App[None]):
             forecast = self.forecasts.get((city.latitude, city.longitude))
             air = self.air.get((city.latitude, city.longitude))
             if forecast is None:
-                rows.append((city.name, "loading", "—", "—", "—", "—", "—", "—"))
+                rows.append((city.name, "loading", "—", "—", "—", "—", "—", "—", "—", "—"))
                 continue
             rows.append(
                 (
@@ -875,7 +989,9 @@ class WeatuiApp(App[None]):
                     format_temp(forecast.feels_like_c, units),
                     f"{forecast.humidity}%",
                     format_wind(forecast.wind_kmh, units),
+                    format_wind(forecast.wind_gusts_kmh, units),
                     format_rain(forecast.precipitation_mm, units),
+                    format_pressure(forecast.pressure_hpa, units),
                     str(air.aqi) if air else "—",
                 )
             )

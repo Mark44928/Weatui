@@ -7,7 +7,7 @@ from textual.widgets import DataTable, ListView, Static
 import weatui.app as app_module
 from weatui.app import ChannelScreen, CityPickerScreen, CompareScreen, HelpScreen, WeatuiApp
 from weatui.store import Store
-from weatui.weather import Air, City, Forecast, Hour, WeatherError
+from weatui.weather import Air, City, Day, Forecast, Hour, WeatherError
 
 
 def fake_air(city: City) -> Air:
@@ -328,7 +328,7 @@ async def test_channel_mode_opens_and_cycles_segments(tmp_path: Path, monkeypatc
         assert "NOW" in str(header.render())
         assert "MANILA" in str(body.render())
         app.screen.action_next_segment()
-        assert "7-DAY OUTLOOK" in str(header.render())
+        assert "10-DAY OUTLOOK" in str(header.render())
         app.screen.action_next_segment()
         assert "HOURLY FORECAST" in str(header.render())
         app.screen.action_next_segment()
@@ -347,3 +347,116 @@ async def test_channel_mode_without_city_sets_status(tmp_path: Path) -> None:
         app.action_channel()
         await pilot.pause()
         assert "no saved cities" in str(app.query_one("#statusbar").render())
+
+
+def rich_forecast(city: City, days: int = 10) -> Forecast:
+    hours = tuple(
+        Hour(
+            f"2026-01-01T{hour:02d}:00",
+            20.0 + hour % 6,
+            60 if hour == 5 else 10,
+            63 if hour == 5 else 2,
+            feels_like_c=22.0,
+            dew_point_c=15.0,
+            humidity=65,
+            precipitation_mm=1.5 if hour == 5 else 0.0,
+            wind_kmh=12,
+            wind_gusts_kmh=40,
+            wind_direction=180,
+            uv=6,
+            cloud_cover=40,
+            visibility_km=8,
+            is_day=6 <= hour < 18,
+        )
+        for hour in range(24)
+    )
+    days_out = tuple(
+        Day(
+            f"2026-01-{index + 1:02d}",
+            30,
+            22,
+            63 if index == 2 else 2,
+            60 if index == 2 else 20,
+            7,
+            "06:10",
+            "17:40",
+            precipitation_mm=6.0 if index == 2 else 0.0,
+            wind_speed_kmh=18,
+            wind_gusts_kmh=40,
+            wind_direction=180,
+            daylight_seconds=41400,
+            sunshine_seconds=30000,
+            apparent_high_c=34,
+            apparent_low_c=24,
+        )
+        for index in range(days)
+    )
+    return Forecast(
+        current_time="2026-01-01T12:00",
+        temperature_c=30,
+        feels_like_c=34,
+        humidity=70,
+        precipitation_mm=0,
+        code=2,
+        is_day=True,
+        wind_kmh=12,
+        wind_direction=180,
+        uv=7,
+        hours=hours,
+        days=days_out,
+        pressure_hpa=1010,
+        wind_gusts_kmh=40,
+        cloud_cover=40,
+        dew_point_c=20,
+        visibility_km=9,
+        timezone="Asia/Manila",
+        utc_offset_seconds=28800,
+    )
+
+
+async def test_overhaul_panels_render_rich_forecast(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app_module, "fetch_forecast", rich_forecast)
+    monkeypatch.setattr(app_module, "fetch_air_quality", fake_air)
+    app = WeatuiApp(store=Store(tmp_path / "config.json"))
+    async with app.run_test(size=(110, 40)) as pilot:
+        app._add_city(City("Manila", "Metro Manila", "Philippines", 14.5995, 120.9842))
+        await pilot.pause(0.2)
+        current = str(app.query_one("#current", Static).render())
+        assert "Feels like" in current
+        assert "Gusts" in current
+        assert "Pressure" in current
+        assert "Visibility" in current
+        assert "Umbrella" in current
+        sun = str(app.query_one("#sun", Static).render())
+        assert "Sunrise" in sun
+        assert "Daylight" in sun
+        assert "11h 30m" in sun
+        assert app.query_one("#days", DataTable).row_count == 10
+        air = str(app.query_one("#air", Static).render())
+        assert "AQI 34" in air
+        assert "Air is fair" in air
+        await pilot.press("h")
+        await pilot.pause()
+        table = app.query_one("#hourly-table", DataTable)
+        assert table.row_count == 24
+        assert "NEXT 24 HOURS" in str(app.query_one("#hours-label", Static).render())
+
+
+async def test_channel_rich_forecast_has_10_day_outlook(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app_module, "fetch_forecast", rich_forecast)
+    monkeypatch.setattr(app_module, "fetch_air_quality", fake_air)
+    app = WeatuiApp(store=Store(tmp_path / "config.json"))
+    async with app.run_test(size=(110, 40)) as pilot:
+        app._add_city(City("Manila", "Metro Manila", "Philippines", 14.5995, 120.9842))
+        await pilot.pause(0.2)
+        app.action_channel()
+        await pilot.pause()
+        assert isinstance(app.screen, ChannelScreen)
+        body = app.screen.query_one("#channel-body", Static)
+        assert "Rain likely" in str(body.render())
+        app.screen.action_next_segment()
+        outlook = str(body.render())
+        assert "10-DAY OUTLOOK" in outlook
+        assert "GUST" in outlook
+        await pilot.press("escape")
+        await pilot.pause()

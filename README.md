@@ -7,7 +7,7 @@
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Textual](https://img.shields.io/badge/Textual-1.0%2B-5e5ce6)
 
-A terminal weather app for Open-Meteo. Keep a list of cities, read current conditions, and check the 7-day and hourly forecast without leaving the shell. There is also a browser version, Weatui Web, which covers the same ground in a page.
+A terminal weather app for Open-Meteo. Keep a list of cities, read a plain-language weather brief, current conditions, air quality, sunrise and daylight, and check the interactive 24-hour chart and 10-day outlook without leaving the shell. There is also a browser version, Weatui Web, which covers the same ground in a page.
 
 No API key, no account, no telemetry. Written in Python with Textual; runs on Termux and Linux.
 
@@ -35,7 +35,7 @@ weatui
 
 ## Weatui Web
 
-The browser build has saved cities, air quality, the 7-day and hourly forecasts, the compare table, the 7 themes and The Channel broadcast mode with a toggleable realistic CRT screen.
+The browser build has saved cities, a plain-language brief and weather tips, air quality with pollutant details, a sunrise/daylight arc, an interactive 24-hour temperature/feels/rain chart, the 10-day outlook with expandable day details, the compare table, the 7 themes and The Channel broadcast mode with a toggleable realistic CRT screen.
 
 - Live: <https://mark44928.github.io/Weatui/>
 - Locally: `python3 -m weatui --web` (or `make web`) and open <http://127.0.0.1:8000/>
@@ -44,13 +44,15 @@ The browser build has saved cities, air quality, the 7-day and hourly forecasts,
 ## Features
 
 - Cities live in a plain JSON config you can read and edit.
-- Current conditions, feels-like, humidity, wind, UV and rain.
-- A separate air-quality panel with European AQI and PM2.5 / PM10.
-- A 12-hour temperature sparkline, the next 7 days and the next 6 hours.
-- The full 24-hour table on demand (`h`).
+- A plain-language weather story and actionable tips (umbrella, sun protection, layer up, wind, low visibility).
+- Current conditions, feels-like, humidity, dew point, cloud cover, wind + gusts, UV with label, rain, pressure and visibility.
+- A separate air-quality panel with European AQI, advice, PM2.5 / PM10, O₃ / NO₂ and US AQI when available.
+- Sunrise / sunset arc, daylight and sunshine duration, and daylight progress.
+- An interactive 24-hour chart (temperature, feels-like line, night shading, rain bars); hover, tap or use ← / → on the focused chart. The full 24-hour table is one key away (`h`).
+- The next 10 days with high/low ranges, rain, gusts, UV and sun times; click or tap a day to expand rain amount, gusts, daylight and feels-like details.
 - City search that picks the right match.
-- A compare table across all saved cities.
-- The Channel mode (`c`): a Weather Channel-style broadcast that cycles through NOW, 7-DAY OUTLOOK, HOURLY FORECAST and LOCAL FORECAST, with the blue/orange Weather Star look, a scrolling LDL ticker and the Local on the 8s clock.
+- A compare table across all saved cities with temperature, sky, feels-like, humidity, wind, gusts, rain, pressure and AQI.
+- The Channel mode (`c`): a Weather Channel-style broadcast that cycles through NOW, 10-DAY OUTLOOK, HOURLY FORECAST and LOCAL FORECAST, with the blue/orange Weather Star look, a scrolling LDL ticker and the Local on the 8s clock.
 - Celsius / Fahrenheit toggle; rain switches to inches in imperial.
 - Themes: Greenit, Bluney, Yellen, Gruvbox, Catppuccin, Tokyo Night, Mono.
 - The Channel CRT screen (on by default, inside The Channel only): scanlines, RGB phosphor mask, glass glare, rolling band, subtle flicker and grain, phosphor bloom with red/blue fringing. Controls stay above the effect; toggle with the CRT button or `k`. Static tube stays with reduced motion.
@@ -66,7 +68,7 @@ The browser build has saved cities, air quality, the 7-day and hourly forecasts,
 | `↑` / `↓` | choose a saved city |
 | `[` / `]` | move city up / down |
 | `r` | refresh now |
-| `h` | toggle the full 24-hour table |
+| `h` | toggle the hourly chart and the full 24-hour table |
 | `u` | Celsius / Fahrenheit |
 | `t` | cycle theme |
 | `k` | toggle The Channel's CRT effect (web) |
@@ -74,6 +76,8 @@ The browser build has saved cities, air quality, the 7-day and hourly forecasts,
 | `c` | The Channel broadcast mode (←/→ or space change segment, Esc closes) |
 | `?` | key help |
 | `q` | quit |
+
+On the web chart: hover or tap to inspect an hour, or focus the chart and use `←` / `→`. Click or tap a day row (or press Enter when focused) to expand its rain, gusts, daylight and feels-like details.
 
 ## Related Mark44928 projects
 

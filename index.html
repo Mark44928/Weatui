@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Weatui">
 <title>Weatui Web — open weather, no account</title>
-<meta name="description" content="Weatui Web: saved cities, current conditions, air quality, 7-day and hourly forecasts, compare, themes and The Channel. Powered by Open-Meteo with no API key.">
+<meta name="description" content="Weatui Web: saved cities, current conditions, plain-language brief, sunrise and daylight, air quality, interactive 24-hour chart, 10-day forecast, compare, themes and The Channel. Powered by Open-Meteo with no API key.">
 <meta name="theme-color" content="#0C1F17">
 <link rel="canonical" href="https://mark44928.github.io/Weatui/">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
@@ -84,6 +84,7 @@
     <section class="panel current-panel" aria-labelledby="current-label">
       <div class="panel-head">
         <h2 class="section-label" id="current-label">Current conditions</h2>
+        <span class="freshness" id="freshness"></span>
       </div>
       <div id="current" class="current">
         <p class="dim">Loading…</p>
@@ -96,26 +97,36 @@
         <div id="air" class="air dim">—</div>
       </section>
 
-      <section class="panel hours-panel" aria-labelledby="hours-label">
-        <div class="section-head">
-          <h2 class="section-label" id="hours-label">Next hours</h2>
-          <button class="mini" id="btn-hourly" title="Toggle full 24-hour table">Full table</button>
-        </div>
-        <div id="hours-strip" class="hours-strip"></div>
-        <div class="table-wrap" id="hourly-wrap" hidden>
-          <table class="weather-table" id="hourly-table">
-            <thead>
-              <tr><th>Time</th><th>Sky</th><th>Temp</th><th>Rain</th></tr>
-            </thead>
-            <tbody id="hourly-body"></tbody>
-          </table>
-        </div>
+      <section class="panel sun-panel" aria-labelledby="sun-label">
+        <h2 class="section-label" id="sun-label">Sun &amp; daylight</h2>
+        <div id="sun" class="sun dim">—</div>
       </section>
     </div>
 
+    <section class="panel hours-panel" aria-labelledby="hours-label">
+      <div class="section-head">
+        <div>
+          <h2 class="section-label" id="hours-label">Next 24 hours</h2>
+          <p class="section-sub" id="hours-sub">Hover, tap or use ← → on the chart to inspect an hour</p>
+        </div>
+        <button class="mini" id="btn-hourly" title="Toggle full 24-hour table">Full table</button>
+      </div>
+      <div id="hour-detail" class="hour-detail" aria-live="polite"></div>
+      <div class="hourly-chart" id="hourly-chart" tabindex="0" role="group" aria-label="24-hour temperature and rain chart"></div>
+      <div id="hours-strip" class="hours-strip"></div>
+      <div class="table-wrap" id="hourly-wrap" hidden>
+        <table class="weather-table" id="hourly-table">
+          <thead>
+            <tr><th>Time</th><th>Sky</th><th>Temp</th><th>Feels</th><th>Rain</th><th>Wind</th><th>UV</th></tr>
+          </thead>
+          <tbody id="hourly-body"></tbody>
+        </table>
+      </div>
+    </section>
+
     <section class="panel days-panel" aria-labelledby="days-label">
-      <h2 class="section-label" id="days-label">7-day forecast</h2>
-      <div class="days" id="days" role="table" aria-label="7-day forecast">
+      <h2 class="section-label" id="days-label">10-day forecast</h2>
+      <div class="days" id="days" role="table" aria-label="10-day forecast">
         <div class="days-head" role="row">
           <span role="columnheader">Day</span>
           <span role="columnheader">Sky</span>

@@ -862,3 +862,100 @@ html[data-crt="on"] .channel::after { display: none; }
   html[data-crt="on"] .crt-noise,
   html[data-crt="on"] .crt-flicker { display: none; }
 }
+
+/* ── Overhaul: brief, tips, sun, interactive chart, day details ─────── */
+.section-sub {
+  margin: .25rem 0 0; color: var(--dim); font-size: .72rem; font-weight: 500;
+}
+.freshness {
+  font-family: var(--mono); font-size: .66rem; color: var(--dim); font-weight: 600;
+  border: 1px solid var(--line-soft); border-radius: 999px; padding: .18rem .55rem;
+  background: color-mix(in srgb, var(--bg) 35%, transparent); white-space: nowrap;
+}
+.freshness.stale { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.story {
+  margin: .15rem 0 .75rem; color: var(--fg); font-size: .95rem; font-weight: 600;
+  line-height: 1.45; max-width: 68ch;
+}
+.tips { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .8rem; }
+.tip {
+  display: inline-flex; align-items: baseline; gap: .35rem;
+  font-size: .72rem; color: var(--muted); font-weight: 500;
+  padding: .28rem .6rem; border-radius: 999px;
+  border: 1px solid var(--line-soft); background: color-mix(in srgb, var(--bg) 30%, var(--card2));
+}
+.tip strong { color: var(--accent); font-weight: 800; }
+.wind-arrow { display: inline-block; color: var(--info); font-weight: 800; margin-left: .1rem; }
+.metrics .metric-text strong { display: inline-flex; align-items: baseline; gap: .15rem; }
+.aqi-advice { margin: .15rem 0 .55rem; color: var(--fg); font-size: .8rem; font-weight: 600; }
+
+.sun { padding-top: .5rem; }
+.sun-wrap { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.sun-arc { width: min(260px, 100%); height: auto; flex: 1 1 190px; overflow: visible; }
+.sun-horizon { stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 2 4; }
+.sun-arc-path { fill: none; stroke: color-mix(in srgb, var(--wx-sun) 55%, var(--line)); stroke-width: 2; stroke-dasharray: 3 5; }
+.sun-now { stroke: color-mix(in srgb, var(--wx-sun) 55%, transparent); stroke-width: 1.5; stroke-dasharray: 2 3; }
+.sun-dot { fill: var(--wx-sun); stroke: color-mix(in srgb, var(--wx-sun) 35%, #000); stroke-width: 1.5; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--wx-sun) 55%, transparent)); }
+.sun-time { fill: var(--muted); font: 700 11px var(--mono); }
+.sun-stats { display: flex; flex-direction: column; gap: .55rem; flex: 1 1 140px; min-width: 130px; }
+.sun-stats > div { display: flex; flex-direction: column; line-height: 1.2; }
+.sun-stats small { font-size: .62rem; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); font-weight: 800; }
+.sun-stats strong { font-size: .9rem; font-weight: 800; color: var(--fg); font-variant-numeric: tabular-nums; }
+.sun-stats span { font-size: .7rem; color: var(--muted); }
+
+.hour-detail {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .65rem;
+  margin: .55rem 0 .2rem; padding: .55rem .7rem; border-radius: 12px;
+  border: 1px solid var(--line-soft); background: color-mix(in srgb, var(--bg) 28%, var(--card2));
+  font-size: .78rem;
+}
+.hd-time { font-family: var(--mono); font-weight: 800; color: var(--accent); }
+.hd-main { display: inline-flex; align-items: center; gap: .35rem; color: var(--fg); font-weight: 600; }
+.hd-main strong { font-size: .88rem; }
+.hd-sub { color: var(--muted); font-size: .74rem; }
+.hourly-chart {
+  margin-top: .5rem; overflow-x: auto; -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--line-soft); border-radius: 14px;
+  background: color-mix(in srgb, var(--bg) 26%, var(--card2));
+  padding: .35rem .25rem .2rem; cursor: crosshair; outline: none;
+}
+.hourly-chart:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hourly-chart svg { display: block; width: 100%; min-width: 560px; height: auto; touch-action: pan-y; }
+.chart-night { fill: color-mix(in srgb, var(--info) 7%, transparent); }
+.chart-grid { stroke: color-mix(in srgb, var(--line) 48%, transparent); stroke-width: 1; stroke-dasharray: 2 4; }
+.chart-axis { fill: var(--dim); font: 600 11px var(--mono); }
+.chart-rain { fill: color-mix(in srgb, var(--info) 55%, transparent); }
+.chart-temp { fill: none; stroke: var(--accent); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.chart-feels { fill: none; stroke: var(--info); stroke-width: 1.6; stroke-dasharray: 4 4; opacity: .75; }
+.chart-dot { fill: var(--accent); }
+.chart-cursor { stroke: var(--fg); stroke-width: 1.2; stroke-dasharray: 2 3; opacity: .65; }
+.chart-dot-selected { fill: var(--fg); stroke: var(--accent); stroke-width: 2.5; }
+
+.hour-chip {
+  font: inherit; color: inherit; cursor: pointer; box-shadow: none; min-height: 0;
+  flex: 0 0 70px; min-width: 70px;
+}
+.hour-chip:active { transform: none; box-shadow: none; }
+.hour-chip.night:not(.now) { background: color-mix(in srgb, var(--info) 4%, var(--card2)); }
+.hour-chip.now { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+
+.day-row { cursor: pointer; }
+.day-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.day-detail {
+  padding: .45rem .65rem .55rem; margin: -.15rem .15rem .35rem;
+  border-radius: 9px; border: 1px dashed var(--line-soft);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  color: var(--muted); font-size: .73rem; font-weight: 600;
+}
+
+@media (max-width: 860px) {
+  .freshness { display: none; }
+  .story { font-size: .88rem; }
+  .sun-wrap { gap: .65rem; }
+  .sun-arc { flex-basis: 100%; max-width: 280px; margin: 0 auto; }
+  .sun-stats { flex-direction: row; justify-content: space-around; text-align: center; flex-basis: 100%; }
+  .hourly-chart svg { min-width: 520px; }
+  .hour-detail { padding: .5rem .6rem; }
+  .hd-sub { flex-basis: 100%; }
+  .day-detail { font-size: .7rem; }
+}

@@ -165,6 +165,15 @@ Input > .input--selection {
     color: $muted;
 }
 
+#sun {
+    height: auto;
+    margin-top: 1;
+    padding: 1 1;
+    border: round $line;
+    background: $card;
+    color: $muted;
+}
+
 #hourly-table {
     display: none;
     height: 16;
